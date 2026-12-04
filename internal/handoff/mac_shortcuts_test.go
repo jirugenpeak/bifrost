@@ -13,6 +13,7 @@ func TestMacShortcutsForwardOnlyPlainMappedChords(t *testing.T) {
 		pasteKey    = 0x2f
 		cutKey      = 0x2d
 		locationKey = 0x26
+		explorerKey = 0x12
 	)
 	key := func(scan uint16, down bool) wire.Message {
 		return wire.Message{Kind: wire.Key, Scan: scan, Down: down}
@@ -37,9 +38,14 @@ func TestMacShortcutsForwardOnlyPlainMappedChords(t *testing.T) {
 			[]wire.Message{key(leftControlScan, true), key(locationKey, true), key(locationKey, false), key(leftControlScan, false)},
 		},
 		{
+			"select all",
+			[]wire.Message{key(leftWindowsScan, true), key(scanA, true), key(scanA, false), key(leftWindowsScan, false)},
+			[]wire.Message{key(leftControlScan, true), key(scanA, true), key(scanA, false), key(leftControlScan, false)},
+		},
+		{
 			"ordinary Windows chord",
-			[]wire.Message{key(leftWindowsScan, true), key(scanA, true), key(scanA, false), key(leftWindowsScan, false)},
-			[]wire.Message{key(leftWindowsScan, true), key(scanA, true), key(scanA, false), key(leftWindowsScan, false)},
+			[]wire.Message{key(leftWindowsScan, true), key(explorerKey, true), key(explorerKey, false), key(leftWindowsScan, false)},
+			[]wire.Message{key(leftWindowsScan, true), key(explorerKey, true), key(explorerKey, false), key(leftWindowsScan, false)},
 		},
 		{
 			"standalone Windows key",

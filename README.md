@@ -58,7 +58,7 @@ Run Windows first, then the Mac.
 
 Once the pairing is saved, choose **Resume** on Windows and then on the Mac if sharing is paused. Accept the connection prompt on the Mac and push the cursor past the **left** edge. Use **Pause** or **Quit Bifrost** in the menu bar or tray to stop sharing. Windows may place the tray icon under **Show hidden icons**.
 
-Keyboard sharing is on in desktop controls. Command+C/V/X/L map to their Ctrl equivalents while you’re on Windows. In a Windows browser, Command+L focuses the address bar. Windows uses its own keyboard layout. Use `--keyboard=false` on both laptops for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to disable those remappings.
+Keyboard sharing is on in desktop controls. Command+A/C/V/X/L map to their Ctrl equivalents while you’re on Windows. Command+A selects all in the active app, and Command+L focuses the address bar in a Windows browser. Windows uses its own keyboard layout. Use `--keyboard=false` on both laptops for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to disable those remappings.
 
 ## Clipboard
 
