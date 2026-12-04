@@ -139,29 +139,49 @@ Choose **Share Input** in the discovery prompt. For a direct connection, append 
 
 Supported keys follow the pointer. Keep buttons and supported keys released when crossing an edge. The Windows keyboard layout determines the characters typed. Mac **Control** acts as Windows **Ctrl**, **Option** as **Alt**, and **Command** as the **Windows** key. Use **Control+C** for a Windows copy shortcut. Escape stays on the Mac and stops sharing. The Windows receiver releases keys that Bifrost held when the connection ends.
 
-On the Mac, add `--mac-shortcuts` to `source --keyboard` or `controls --keyboard` to use Command+C, Command+V, and Command+X in Windows apps. Other Command shortcuts still use the Windows key. This works with automatic discovery and direct connections.
+On the Mac, add `--mac-shortcuts` to `source --keyboard` to use Command+C, Command+V, and Command+X in Windows apps. Other Command shortcuts still use the Windows key. This works with automatic discovery and direct connections.
 
 This first pass covers ANSI letters, numbers, punctuation, editing and navigation keys, F1–F12, and left and right modifiers. Caps Lock, Fn, and media keys stay on the Mac. ISO- and JIS-specific key positions are outside this first version. Bifrost forwards key positions over the paired connection and keeps no keystroke history.
 
 ## Menu bar and tray
 
-After pairing, close any running `source` and `receive` processes. To use the desktop controls with the keyboard enabled, run these from the same repository folders.
+After pairing, close any running `source` and `receive` processes. Run the desktop controls from the same repository folders.
 
 macOS
 
 ```sh
-./bin/bifrost controls --keyboard
+./bin/bifrost controls
 ```
 
 Windows
 
 ```powershell
-.\bin\bifrost.exe controls --keyboard
+.\bin\bifrost.exe controls
 ```
 
-Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windows. Windows may place it under **Show hidden icons**. Bifrost starts paused on both machines. Choose **Resume** on Windows to allow the saved Mac to connect, then choose **Resume** on the Mac to discover Windows and approve the macOS prompt. Omit `--keyboard` on both machines for pointer-only sharing. `controls` accepts the same options as `source` on the Mac and `receive` on Windows.
+Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windows. Windows may place it under **Show hidden icons**. Windows listens and the Mac discovers it as soon as the controls start. Approve the macOS prompt to begin sharing. Keyboard sharing is enabled on both machines, and the Mac maps Command+C/V/X to Ctrl+C/V/X. Use `--keyboard=false` on both machines for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to keep the original modifier mapping. `controls` accepts the same options as `source` on the Mac and `receive` on Windows.
 
-**Pause** and **Quit Bifrost** end sharing and restore local input. If the Mac approval dialog is still open, dismiss it to finish pausing or quitting immediately. Escape while controlling Windows also stops the Mac session. Choose **Resume** on the Mac to share again. If Wi-Fi drops, a resumed Mac returns to discovery and asks before sharing again. Keep the launch terminals open.
+**Pause** and **Quit Bifrost** end sharing and restore local input. If the Mac approval dialog is still open, dismiss it to finish pausing or quitting immediately. Escape while controlling Windows also stops the Mac session. Choose **Resume** on the Mac to share again. If Wi-Fi drops, a resumed Mac returns to discovery and asks before sharing again. Keep the launch terminals open when running the command manually.
+
+### Start Bifrost when you sign in
+
+After building Bifrost, run the installer once from the repository directory. It uses your existing build and pairing files. Keep the checkout and executable at the same path.
+
+macOS
+
+```sh
+./scripts/install-mac-login.sh
+```
+
+The installer registers a per-user LaunchAgent for the next login. The background process needs Accessibility access for the Bifrost executable itself. In **System Settings → Privacy & Security**, add `bin/bifrost` from your checkout to the Accessibility or Device Control list. A permission granted only to Terminal does not cover the login process. If the app shows **Stopped (check log)**, see `~/Library/Logs/Bifrost/error.log`. To disable login startup, remove `~/Library/LaunchAgents/io.github.jirugenpeak.bifrost.plist` and use **Quit Bifrost**.
+
+Windows
+
+```powershell
+.\scripts\install-windows-login.ps1
+```
+
+The installer adds a shortcut to your user Startup folder and runs the receiver in the background at your next sign-in. It uses the same executable as your existing firewall rule. Logs are in `%LOCALAPPDATA%\Bifrost\Logs`. To disable startup, open `shell:startup`, remove the **Bifrost** shortcut, and use **Quit Bifrost**.
 
 ## Manual two-laptop checklist
 
@@ -169,7 +189,7 @@ Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windo
 - [ ] Click a harmless target on Windows once. Verify the Mac app gets no click. Try a right-click, vertical scroll, and a drag within Windows.
 - [ ] Press Escape on the Mac while controlling Windows. Verify immediate Mac control and that Windows can click again.
 - [ ] Connect again, hold a drag on Windows, and turn off Wi-Fi on either laptop. Verify that Mac control returns and the Windows receiver releases the held button after roughly one second. A release can drop the dragged item at its current position. Reconnect and verify no previous input repeats.
-- [ ] With `controls` on both laptops, check the paused, waiting, and connected states. Pause on either side and verify input returns to the Mac. Resume, then sleep and wake Windows or change its Wi-Fi address to check rediscovery without typing an IP.
+- [ ] With `controls` on both laptops, check the waiting, connected, and paused states. Pause on either side and verify input returns to the Mac. Resume, then sleep and wake Windows or change its Wi-Fi address to check rediscovery without typing an IP.
 - [ ] Repeat at Windows display scaling above 100%. Then try the other placements.
 - [ ] With `--keyboard` enabled on both machines, type into Windows Notepad, then try Shift, both Ctrl keys, and the arrow keys. Verify the Mac foreground app receives the supported keys only while the pointer is local. Hold Shift and cut Wi-Fi, then type on the Windows keyboard to check that Shift was released.
 
