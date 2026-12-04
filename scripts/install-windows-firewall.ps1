@@ -2,7 +2,11 @@
 param([switch]$Discovery)
 
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\bifrost.exe'
+$root = Split-Path $PSScriptRoot -Parent
+$exe = Join-Path $root 'Bifrost.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    $exe = Join-Path $root 'bin\bifrost.exe'
+}
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw 'Build bin\bifrost.exe before installing the firewall rules.'
 }

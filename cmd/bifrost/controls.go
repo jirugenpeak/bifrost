@@ -19,6 +19,7 @@ func reportStatus(ctx context.Context, status string) {
 func runControls(
 	ctx context.Context,
 	resume, pause, quit <-chan struct{},
+	startImmediately bool,
 	render func(status string, canResume, canPause bool),
 	runSession func(context.Context) error,
 ) {
@@ -43,7 +44,11 @@ func runControls(
 			done <- runSession(session)
 		}()
 	}
-	start()
+	if startImmediately {
+		start()
+	} else {
+		render("Paused", true, false)
+	}
 	for {
 		select {
 		case <-ctx.Done():

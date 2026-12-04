@@ -10,3 +10,5 @@ import (
 func controls(_ context.Context, _ []string) error {
 	return errors.New("desktop controls require macOS with cgo or Windows")
 }
+
+func desktopApp(ctx context.Context, args []string) error { return controls(ctx, args) }
