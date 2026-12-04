@@ -4,6 +4,8 @@ The initial package targets are Apple Silicon Macs and x64 Windows PCs. GitHub A
 
 ## Create a preview
 
+Successful CI runs attach the unsigned Mac and Windows ZIPs under **Artifacts**. Download both from the same run when testing two laptops together.
+
 Build an unsigned preview from a clean checkout on each platform. The archives go into `dist/` and contain the executable, documentation, license, and login installer.
 
 ```sh

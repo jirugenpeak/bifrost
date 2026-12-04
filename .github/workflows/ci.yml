@@ -28,3 +28,9 @@ jobs:
       - name: Package Windows preview
         if: runner.os == 'Windows'
         run: .\scripts\package-windows.ps1 -Mode Preview
+      - name: Upload preview archive
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: dist/Bifrost-*-preview.zip
+          archive: false
+          if-no-files-found: error
