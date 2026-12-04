@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -23,13 +24,15 @@ func Monitors() ([]Monitor, error) {
 	return sourceMonitors()
 }
 
+var ErrDisplayUnavailable = errors.New("display unavailable")
+
 func selectMonitor(monitors []Monitor, id string) (Monitor, error) {
 	for _, monitor := range monitors {
 		if monitor.matches(id) {
 			return monitor, nil
 		}
 	}
-	return Monitor{}, fmt.Errorf("display %q is unavailable; run bifrost displays to list active displays", id)
+	return Monitor{}, fmt.Errorf("%w: %q; run bifrost displays to list active displays", ErrDisplayUnavailable, id)
 }
 
 func (m Monitor) matches(id string) bool {

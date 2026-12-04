@@ -31,7 +31,7 @@ const (
 	Key            Kind = "key"
 	Wheel          Kind = "wheel"
 	Leave          Kind = "leave"
-	ClipboardReady Kind = "clipboard-ready"
+	ClipboardReady Kind = "clipboard-sync-ready"
 	ClipboardText  Kind = "clipboard-text"
 )
 
@@ -49,9 +49,10 @@ type Message struct {
 	// Hello advertises keyboard support. Enter opts in for that crossing.
 	Keyboard bool   `json:"keyboard,omitempty"`
 	Scan     uint16 `json:"scan,omitempty"`
-	// Hello advertises clipboard support. ClipboardReady confirms the Mac opted in.
-	Clipboard bool   `json:"clipboard,omitempty"`
-	Text      []byte `json:"text,omitempty"`
+	// Hello advertises automatic sync. ClipboardReady confirms the Mac opted in.
+	ClipboardSync     bool   `json:"clipboardSync,omitempty"`
+	ClipboardRevision uint64 `json:"clipboardRevision,omitempty"`
+	Text              []byte `json:"text,omitempty"`
 }
 
 type Peer struct {

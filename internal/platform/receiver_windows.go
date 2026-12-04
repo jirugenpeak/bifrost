@@ -81,7 +81,7 @@ func ReceiverPointer(id string) (handoff.Display, handoff.Pointer, error) {
 	return handoff.Display{}, nil, fmt.Errorf("display %q is unavailable; run bifrost displays to list active displays", id)
 }
 
-func (p winPointer) checkDisplay() error {
+func (p winPointer) CheckDisplay() error {
 	if current, ok := readMonitor(p.handle); !ok || current != p.Monitor {
 		return fmt.Errorf("Windows display %q changed; select an active display and reconnect", p.ID)
 	}
@@ -89,7 +89,7 @@ func (p winPointer) checkDisplay() error {
 }
 
 func (p winPointer) Move(point handoff.Point) error {
-	if err := p.checkDisplay(); err != nil {
+	if err := p.CheckDisplay(); err != nil {
 		return err
 	}
 	target := p.desktopPoint(point)
@@ -104,7 +104,7 @@ func (p winPointer) Button(button int, down bool) error {
 	flags := [2][2]uint32{{leftUp, leftDown}, {rightUp, rightDown}}
 	state := 0
 	if down {
-		if err := p.checkDisplay(); err != nil {
+		if err := p.CheckDisplay(); err != nil {
 			return err
 		}
 		state = 1
@@ -113,7 +113,7 @@ func (p winPointer) Button(button int, down bool) error {
 }
 
 func (p winPointer) Scroll(steps int) error {
-	if err := p.checkDisplay(); err != nil {
+	if err := p.CheckDisplay(); err != nil {
 		return err
 	}
 	// Use three quarters of a Windows wheel notch (120) for each remote step.
@@ -123,7 +123,7 @@ func (p winPointer) Scroll(steps int) error {
 
 func (p winPointer) Key(scan uint16, down bool) error {
 	if down {
-		if err := p.checkDisplay(); err != nil {
+		if err := p.CheckDisplay(); err != nil {
 			return err
 		}
 	}

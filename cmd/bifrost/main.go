@@ -28,6 +28,7 @@ const usage = `Usage:
   bifrost receive                     (Windows, advertises over mDNS)
   bifrost source                      (Mac, discovers paired Windows on the left)
   bifrost controls                    (menu bar or tray, keyboard enabled)
+  bifrost pair                        (approve a new pairing on both computers)
   bifrost displays                    (list local display IDs)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
@@ -69,6 +70,8 @@ func run(ctx context.Context, args []string) error {
 		return connect(ctx, args[0], args[1:])
 	case "controls":
 		return controls(ctx, args[1:])
+	case "pair":
+		return pairCommand(ctx, args[1:])
 	case "displays":
 		return listDisplays(args[1:])
 	case "probe":
@@ -136,7 +139,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	}
 	var clipboard bool
 	if desktop {
-		flags.BoolVar(&clipboard, "clipboard", false, "enable manual plain-text clipboard sharing with the paired laptop")
+		flags.BoolVar(&clipboard, "clipboard", false, "automatically sync copied plain text with the paired laptop")
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -190,11 +193,38 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	if isReceiver {
 		return receive(ctx, *address, *interfaceName, *displayID, !*noDiscovery, *keyboard, config)
 	}
-	display, err := platform.SourceDisplay(*displayID)
+	placement := handoff.Side(*side)
+	layout := wholeArrangement(*displayID, placement)
+	layoutPath := filepath.Join(filepath.Dir(*path), "layout.json")
+	var explicitPlacement bool
+	flags.Visit(func(option *flag.Flag) {
+		if option.Name == "display" || option.Name == "side" {
+			explicitPlacement = true
+		}
+	})
+	usingSaved := false
+	if desktop && !explicitPlacement {
+		saved, err := readArrangement(layoutPath)
+		if err == nil {
+			layout, usingSaved = saved, true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "Bifrost arranger:", err)
+		}
+	}
+	display, err := platform.SourceDisplay(layout.Display)
+	if errors.Is(err, platform.ErrDisplayUnavailable) && usingSaved {
+		fmt.Fprintln(os.Stderr, "Bifrost arranger: saved Mac display unavailable; using the primary display")
+		layout = wholeArrangement("primary", placement)
+		display, err = platform.SourceDisplay(layout.Display)
+	}
 	if err != nil {
 		return err
 	}
-	placement := handoff.Side(*side)
+	layout.Display = display.ID
+	placement = layout.Side
+	if desktop {
+		ctx = context.WithValue(ctx, arrangementKey{}, arrangementSession{Path: layoutPath, Layout: layout})
+	}
 	if *address != "" {
 		reportStatus(ctx, "Connecting to Windows")
 		session, err := dialReceiver(ctx, *address, config)
@@ -285,17 +315,21 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 	defer func() { result = errors.Join(result, receiver.Release()) }()
 	peer := wire.NewPeer(conn)
 	clipboard := clipboardOptedIn(ctx)
-	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard, Clipboard: clipboard}); err != nil {
+	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard, ClipboardSync: clipboard}); err != nil {
 		return err
 	}
 	fmt.Println("Paired Mac connected")
 	reportStatus(ctx, "Connected to Mac")
 	session, stop := context.WithCancel(ctx)
-	var clipboardReady bool
-	unbind := func() {}
+	defer stop()
+	if monitor, ok := pointer.(interface{ CheckDisplay() error }); ok {
+		go watchReceiverDisplay(session, monitor.CheckDisplay, stop)
+	}
+	var clipboardState *clipboardSync
+	stopClipboard := func() {}
 	defer func() {
 		stop()
-		unbind()
+		stopClipboard()
 	}()
 	var outbox *wire.Outbox
 	if clipboard {
@@ -304,18 +338,35 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 	return peer.Run(session, outbox, func(message wire.Message) error {
 		switch message.Kind {
 		case wire.ClipboardReady:
-			if !clipboard || clipboardReady {
+			if !clipboard || clipboardState != nil {
 				return errors.New("unexpected clipboard opt-in")
 			}
-			clipboardReady = true
-			unbind = bindClipboard(session, outbox)
+			clipboardState = newClipboardSync(systemClipboard, outbox.Offer, false)
+			stopClipboard = clipboardState.watch(session)
 			return nil
 		case wire.ClipboardText:
-			return receiveClipboard(session, clipboardReady, message.Text)
+			return clipboardState.receive(session, message)
 		default:
 			return receiver.Apply(message)
 		}
 	})
+}
+
+func watchReceiverDisplay(ctx context.Context, check func() error, stop context.CancelFunc) {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := check(); err != nil {
+				fmt.Fprintln(os.Stderr, "Bifrost:", err)
+				stop()
+				return
+			}
+		}
+	}
 }
 
 func listDisplays(args []string) error {

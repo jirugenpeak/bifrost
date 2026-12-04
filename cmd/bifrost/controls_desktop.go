@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync/atomic"
 
 	"fyne.io/systray"
 
@@ -41,23 +42,13 @@ func controls(ctx context.Context, args []string) error {
 		resume := systray.AddMenuItem("Resume", "Start discovery or listening")
 		pause := systray.AddMenuItem("Pause", "End sharing until you resume")
 		resume.Disable()
-		sendClipboard := systray.AddMenuItem("Send Clipboard", "Send plain text to the paired laptop")
-		sendClipboard.Disable()
-		menu := clipboardMenu{setLive: func(live bool) {
-			setMenuEnabled(sendClipboard, live)
-		}}
-		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-sendClipboard.ClickedCh:
-					if err := menu.sendCurrent(); err != nil {
-						fmt.Fprintln(os.Stderr, "Bifrost clipboard:", err)
-					}
-				}
-			}
-		}()
+		clipboardStatus := systray.AddMenuItem("Clipboard Sync Off", "")
+		clipboardStatus.Disable()
+		var reportArrangement func(*arrangementSession)
+		if role == "source" {
+			reportArrangement = addArrangementMenu(ctx)
+		}
+		addPairingMenu(ctx, role == "receive")
 		quit := systray.AddMenuItem("Quit Bifrost", "")
 		// onReady must return so the native event loop can display the menu.
 		go func() {
@@ -69,7 +60,16 @@ func controls(ctx context.Context, args []string) error {
 					setMenuEnabled(pause, canPause)
 				},
 				func(session context.Context) error {
-					session = context.WithValue(session, clipboardMenuKey{}, &menu)
+					session = context.WithValue(session, clipboardStatusKey{}, func(live bool) {
+						title := "Clipboard Sync Off"
+						if live {
+							title = "Clipboard Sync On"
+						}
+						clipboardStatus.SetTitle(title)
+					})
+					if reportArrangement != nil {
+						session = context.WithValue(session, arrangementReporterKey{}, reportArrangement)
+					}
 					return connectWithFlags(session, role, "bifrost controls", args, true)
 				})
 			systray.Quit()
@@ -84,4 +84,61 @@ func setMenuEnabled(item *systray.MenuItem, enabled bool) {
 	} else {
 		item.Disable()
 	}
+}
+
+func addArrangementMenu(ctx context.Context) func(*arrangementSession) {
+	item := systray.AddMenuItem("Arrange Displays", "Choose how the pointer crosses between displays")
+	item.Disable()
+	var current atomic.Pointer[arrangementSession]
+	go func() {
+		var closePreview context.CancelFunc
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-item.ClickedCh:
+				session := current.Load()
+				if session == nil {
+					continue
+				}
+				if closePreview != nil {
+					closePreview()
+				}
+				preview, cancel := context.WithCancel(ctx)
+				closePreview = cancel
+				go func() {
+					defer cancel()
+					if err := openArranger(preview, *session); err != nil && preview.Err() == nil {
+						fmt.Fprintln(os.Stderr, "Bifrost arranger:", err)
+					}
+				}()
+			}
+		}
+	}()
+	return func(session *arrangementSession) {
+		current.Store(session)
+		setMenuEnabled(item, session != nil)
+	}
+}
+
+func addPairingMenu(ctx context.Context, windows bool) {
+	item := systray.AddMenuItem("Pair a Computer", "Approve a new Bifrost pairing on both computers")
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-item.ClickedCh:
+				item.Disable()
+				err := pairComputer(ctx, windows, "", item.SetTitle)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "Bifrost pairing:", err)
+					item.SetTitle("Pair a Computer (check log)")
+				} else {
+					item.SetTitle("Paired. Choose Resume")
+				}
+				item.Enable()
+			}
+		}
+	}()
 }
