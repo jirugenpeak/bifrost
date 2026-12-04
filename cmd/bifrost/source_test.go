@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jirugenpeak/bifrost/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/platform"
 	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
@@ -30,7 +31,7 @@ func TestDeclinedInvitationKeepsPointerLocal(t *testing.T) {
 	}()
 	display := handoff.Display{Width: 1920, Height: 1080}
 	session := receiverSession{peer: wire.NewPeer(local), display: display}
-	declined, err := source(ctx, session, display, handoff.Left, false, false, func() (bool, error) {
+	declined, err := source(ctx, session, platform.Monitor{Display: display}, handoff.Left, false, false, func() (bool, error) {
 		select {
 		case message := <-activity:
 			if message.Kind != wire.Beat {

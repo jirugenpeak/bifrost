@@ -37,17 +37,18 @@ type Source struct {
 	local, remote                 Display
 	side                          Side
 	offer                         func(wire.Message) bool
+	entryAllowed                  func(Point) bool
 	connected, active, needsInset bool
 	pressed, suppressRelease      uint8
 	keys                          map[uint16]struct{}
 	shortcuts                     *macShortcuts
-	position, lastLocal, parked   Point
-	sawLocalMove                  bool
+	position, parked              Point
+	atEntryEdge                   bool
 }
 
 func NewSource(local, remote Display, side Side, offer func(wire.Message) bool) (*Source, error) {
 	if !local.Valid() || !remote.Valid() {
-		return nil, fmt.Errorf("invalid primary display dimensions")
+		return nil, fmt.Errorf("invalid display dimensions")
 	}
 	switch side {
 	case Right, Left, Above, Below:
@@ -56,6 +57,9 @@ func NewSource(local, remote Display, side Side, offer func(wire.Message) bool) 
 	}
 	return &Source{local: local, remote: remote, side: side, offer: offer, connected: true}, nil
 }
+
+// SetEntryFilter reserves edge segments that lead to another local display.
+func (s *Source) SetEntryFilter(filter func(Point) bool) { s.entryAllowed = filter }
 
 func (s *Source) Active() bool    { return s.active }
 func (s *Source) Connected() bool { return s.connected }
@@ -177,13 +181,17 @@ func (s *Source) Move(p, delta Point) Motion {
 		return Motion{}
 	}
 	if !s.active {
+		if !s.local.contains(p) {
+			s.atEntryEdge = false
+			return Motion{}
+		}
 		distance := s.edgeDistance(p)
 		if distance >= 8 {
 			s.needsInset = false
 		}
-		wasAtEdge := s.sawLocalMove && s.edgeDistance(s.lastLocal) <= 1
-		s.lastLocal, s.sawLocalMove = p, true
-		if s.needsInset || !wasAtEdge || distance > 1 || !s.outward(delta) || s.gestureHeld() {
+		wasAtEdge := s.atEntryEdge
+		s.atEntryEdge = distance <= 1 && (s.entryAllowed == nil || s.entryAllowed(p))
+		if !s.atEntryEdge || s.needsInset || !wasAtEdge || !s.outward(delta) || s.gestureHeld() {
 			return Motion{}
 		}
 		target := s.entry(p)
@@ -266,7 +274,7 @@ func (s *Source) recover() Motion {
 		return Motion{}
 	}
 	target := s.returnPoint()
-	s.active, s.needsInset, s.sawLocalMove = false, true, false
+	s.active, s.needsInset, s.atEntryEdge = false, true, false
 	s.suppressRelease |= s.pressed
 	return Motion{Suppress: true, Warp: &target}
 }

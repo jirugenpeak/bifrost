@@ -8,6 +8,8 @@ import (
 	"runtime"
 
 	"fyne.io/systray"
+
+	"github.com/jirugenpeak/bifrost/internal/platform"
 )
 
 //go:embed icons/menu.png
@@ -23,6 +25,11 @@ func controls(ctx context.Context, args []string) error {
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		return connectWithFlags(ctx, role, "bifrost controls", args, true)
+	}
+	if role == "receive" {
+		if err := platform.PrepareReceiver(); err != nil {
+			return err
+		}
 	}
 	systray.Run(func() {
 		systray.SetTemplateIcon(menuIcon, trayIcon)
