@@ -3,46 +3,231 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bifrost Display Arrangement</title>
+  <title>Display arrangement · Bifrost</title>
   <style>
-    :root { color-scheme: light dark; font: 16px/1.45 system-ui, sans-serif; }
-    body { margin: 0; background: Canvas; color: CanvasText; }
-    main { max-width: 48rem; padding: 2rem 1.25rem; margin: auto; }
-    h1 { margin: 0; font-size: 1.75rem; }
-    p { margin: .5rem 0 1rem; }
-    button, select, input { font: inherit; }
-    button, select { padding: .4rem .7rem; }
-    .field { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; }
-    .stage { position: relative; height: clamp(18rem, 45vh, 26rem); overflow: hidden; border: 1px solid GrayText; border-radius: .65rem; }
-    .screen { position: absolute; box-sizing: border-box; border: 1px solid GrayText; border-radius: .45rem; display: grid; place-content: center; text-align: center; background: Canvas; padding: .3rem; user-select: none; }
-    #windows { border-color: Highlight; background: Highlight; color: HighlightText; cursor: grab; touch-action: none; }
+    :root {
+      color-scheme: light dark;
+      --background: #f3f4f6;
+      --panel: #fcfcfd;
+      --canvas: #eceef1;
+      --surface: #e4e7eb;
+      --line: #d4d8df;
+      --control-line: #838b98;
+      --ink: #262b33;
+      --muted: #525a66;
+      --accent: #99411c;
+      --accent-hover: #813516;
+      --on-accent: #fffaf2;
+      --accent-soft: #f3ded0;
+      --error: #9a322b;
+      --dot: #c7cdd6;
+      font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #201f1c;
+        --panel: #292722;
+        --canvas: #25241f;
+        --surface: #36332b;
+        --line: #4e493e;
+        --control-line: #8f8574;
+        --ink: #f4eddf;
+        --muted: #c1b8a7;
+        --accent: #f0a773;
+        --accent-hover: #ffc092;
+        --on-accent: #29170e;
+        --accent-soft: #493326;
+        --error: #ffaea1;
+        --dot: #494439;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); }
+    ::selection { background: var(--accent-soft); color: var(--ink); }
+    main { max-inline-size: 72rem; margin-inline: auto; padding: 3.5rem 2rem 2rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 2rem; font-weight: 680; line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: .9375rem; font-weight: 650; }
+    header p, .hint, #feedback { color: var(--muted); }
+    header p { margin-block-start: .65rem; max-inline-size: 68ch; }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 18rem;
+      margin-block-start: 2rem;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: .875rem;
+      background: var(--panel);
+    }
+    .preview { min-inline-size: 0; background: var(--canvas); }
+    .preview-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: .25rem 1rem;
+      padding: 1rem 1.25rem;
+      border-block-end: 1px solid var(--line);
+    }
+    .legend { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .8125rem; }
+    .legend::before { content: ""; inline-size: 1rem; block-size: .2rem; border-radius: 2px; background: var(--accent); }
+    .stage {
+      position: relative;
+      block-size: clamp(19rem, 50vh, 31rem);
+      min-inline-size: 0;
+      overflow: hidden;
+      background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
+      background-size: 16px 16px;
+      background-position: 50% 50%;
+    }
+    .stage[aria-busy="true"]::before {
+      content: "Loading displays…";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: .875rem;
+    }
+    .stage:not([data-ready]) .screen, .stage:not([data-ready]) #seam { visibility: hidden; }
+    .screen {
+      position: absolute;
+      display: grid;
+      place-content: center;
+      gap: .125rem;
+      text-align: center;
+      overflow: hidden;
+      border: 1px solid var(--control-line);
+      border-radius: .45rem;
+      background: var(--panel);
+      font-size: .875rem;
+      font-weight: 650;
+      user-select: none;
+    }
+    .screen small {
+      color: var(--muted);
+      font: .6875rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap;
+    }
+    .screen.compact { font-size: .6875rem; }
+    .screen.compact small { display: none; }
+    #windows { border-color: var(--accent); background: var(--accent-soft); cursor: grab; touch-action: none; }
     #windows:active { cursor: grabbing; }
-    #seam { position: absolute; pointer-events: none; background: #e6802d; border-radius: 4px; }
-    [aria-pressed="true"] { background: Highlight; color: HighlightText; }
-    #offset { flex: 1; min-width: 7rem; }
-    #feedback { min-height: 1.5em; }
+    #seam { position: absolute; pointer-events: none; background: var(--accent); border-radius: .2rem; }
+    .settings {
+      display: grid;
+      align-content: start;
+      gap: 1.375rem;
+      padding: 1.25rem;
+      border-inline-start: 1px solid var(--line);
+    }
+    .field { display: grid; gap: .5rem; min-inline-size: 0; }
+    label, .field-title { font-size: .875rem; font-weight: 650; }
+    button, select, input { font: inherit; }
+    button, select {
+      min-block-size: 2.75rem;
+      border: 1px solid var(--control-line);
+      border-radius: .375rem;
+      background: var(--panel);
+      color: var(--ink);
+    }
+    button { padding: .4rem .65rem; cursor: pointer; }
+    button:not(:disabled):hover { background: var(--surface); }
+    button:disabled, select:disabled, input:disabled { cursor: default; opacity: .6; }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    select { inline-size: 100%; padding-inline: .5rem; font-size: .875rem; }
+    .directions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+    .directions button { padding-inline: .125rem; font-size: .75rem; }
+    .directions button[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-weight: 650;
+    }
+    input[type="range"] { accent-color: var(--accent); margin: 0; inline-size: 100%; min-block-size: 2rem; }
+    .alignment-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem .5rem; }
+    #alignment-value { color: var(--muted); font-size: .75rem; }
+    .hint { font-size: .8125rem; }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .75rem 1.25rem;
+      margin-block-start: 1rem;
+    }
+    #feedback { flex: 1 1 18rem; font-size: .875rem; }
+    #feedback[data-tone="error"] { color: var(--error); }
+    #save { padding-inline: 1rem; border-color: transparent; background: var(--accent); color: var(--on-accent); font-size: .875rem; font-weight: 650; }
+    #save:not(:disabled):hover { background: var(--accent-hover); }
+    #save:disabled { opacity: .62; }
+
+    @media (max-width: 49rem) {
+      main { padding: 2rem 1.25rem; }
+      .workspace { grid-template-columns: minmax(0, 1fr); margin-block-start: 1.5rem; }
+      .settings { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+      .stage { block-size: clamp(15rem, 38vh, 22rem); }
+      .directions button { font-size: .875rem; }
+    }
+    @media (max-width: 23rem) {
+      main { padding-inline: .75rem; }
+      .settings, .preview-head { padding-inline: .875rem; }
+      #save { inline-size: 100%; }
+    }
   </style>
   <script src="arrange.js" defer></script>
 </head>
 <body>
 <main>
-  <h1>Display arrangement</h1>
-  <p>Place the Windows screen beside a Mac display. The orange segment shows where the cursor can cross.</p>
-  <label class="field">Mac display <select id="display"></select></label>
-  <div class="field" role="group" aria-label="Windows placement">
-    <button type="button" data-side="left">Left</button>
-    <button type="button" data-side="right">Right</button>
-    <button type="button" data-side="above">Above</button>
-    <button type="button" data-side="below">Below</button>
+  <header>
+    <h1>Display arrangement</h1>
+    <p>Choose where your pointer crosses between the Mac and Windows.</p>
+  </header>
+  <div class="workspace">
+    <section class="preview" aria-labelledby="preview-heading">
+      <div class="preview-head">
+        <h2 id="preview-heading">Layout preview</h2>
+        <span class="legend">Crossing edge</span>
+      </div>
+      <div class="stage" id="stage" aria-busy="true">
+        <div class="screen" id="mac"><span>Mac</span><small></small></div>
+        <div class="screen" id="windows"><span>Windows</span><small></small></div>
+        <div id="seam" aria-hidden="true"></div>
+      </div>
+    </section>
+    <section class="settings" aria-label="Display settings">
+      <div class="field">
+        <label for="display">Mac display</label>
+        <select id="display" disabled><option>Loading…</option></select>
+      </div>
+      <div class="field">
+        <div class="field-title" id="placement-label">Windows placement</div>
+        <div class="directions" role="group" aria-labelledby="placement-label">
+          <button type="button" data-side="left" aria-pressed="false" disabled>Left</button>
+          <button type="button" data-side="right" aria-pressed="false" disabled>Right</button>
+          <button type="button" data-side="above" aria-pressed="false" disabled>Above</button>
+          <button type="button" data-side="below" aria-pressed="false" disabled>Below</button>
+        </div>
+        <p class="hint">You can also drag the Windows display.</p>
+      </div>
+      <div class="field">
+        <div class="alignment-label">
+          <label for="offset">Edge alignment</label>
+          <span id="alignment-value" aria-hidden="true"></span>
+        </div>
+        <input id="offset" type="range" min="0" max="1000" value="500" disabled>
+      </div>
+    </section>
   </div>
-  <div class="stage" id="stage" aria-label="Preview of the selected displays">
-    <div class="screen" id="mac">Mac</div>
-    <div class="screen" id="windows">Windows</div>
-    <div id="seam"></div>
-  </div>
-  <label class="field">Edge alignment <input id="offset" type="range" min="0" max="1000" value="500"></label>
-  <button id="save" type="button" disabled>Save arrangement</button>
-  <p role="status" id="feedback"></p>
+  <footer class="actions">
+    <p role="status" id="feedback"></p>
+    <button id="save" type="button" disabled>Save arrangement</button>
+  </footer>
 </main>
 </body>
 </html>
