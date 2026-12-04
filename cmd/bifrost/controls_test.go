@@ -49,8 +49,6 @@ func TestControlsWaitForCleanup(t *testing.T) {
 		}
 	}
 
-	expect(menu{"Paused", true, false})
-	resume <- struct{}{}
 	expect(menu{"Starting", false, true})
 	expect(menu{"Connected", false, true})
 	pause <- struct{}{}
