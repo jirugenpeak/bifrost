@@ -7,11 +7,12 @@ import (
 	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
-func TestMacShortcutsForwardOnlyPlainClipboardChords(t *testing.T) {
+func TestMacShortcutsForwardOnlyPlainMappedChords(t *testing.T) {
 	const (
-		copyKey  = 0x2e
-		pasteKey = 0x2f
-		cutKey   = 0x2d
+		copyKey     = 0x2e
+		pasteKey    = 0x2f
+		cutKey      = 0x2d
+		locationKey = 0x26
 	)
 	key := func(scan uint16, down bool) wire.Message {
 		return wire.Message{Kind: wire.Key, Scan: scan, Down: down}
@@ -29,6 +30,11 @@ func TestMacShortcutsForwardOnlyPlainClipboardChords(t *testing.T) {
 			"right Command paste and cut",
 			[]wire.Message{key(rightWindowsScan, true), key(pasteKey, true), key(pasteKey, true), key(pasteKey, false), key(cutKey, true), key(cutKey, false), key(rightWindowsScan, false)},
 			[]wire.Message{key(leftControlScan, true), key(pasteKey, true), key(pasteKey, false), key(leftControlScan, false), key(leftControlScan, true), key(cutKey, true), key(cutKey, false), key(leftControlScan, false)},
+		},
+		{
+			"address bar",
+			[]wire.Message{key(leftWindowsScan, true), key(locationKey, true), key(locationKey, false), key(leftWindowsScan, false)},
+			[]wire.Message{key(leftControlScan, true), key(locationKey, true), key(locationKey, false), key(leftControlScan, false)},
 		},
 		{
 			"ordinary Windows chord",

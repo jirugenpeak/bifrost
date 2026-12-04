@@ -53,8 +53,8 @@ func (m *macShortcuts) forward(s *Source, scan uint16, down bool) bool {
 		return true
 	}
 
-	// Scan codes for C, V and X on the Windows side.
-	if down && (scan == 0x2e || scan == 0x2f || scan == 0x2d) && m.onlyCommandHeld(s) {
+	// Scan codes for C, V, X and L on the Windows side.
+	if down && (scan == 0x2e || scan == 0x2f || scan == 0x2d || scan == 0x26) && m.onlyCommandHeld(s) {
 		for i := range m.commands {
 			command := &m.commands[i]
 			if _, held := s.keys[command.scan]; held {

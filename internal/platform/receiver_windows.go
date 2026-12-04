@@ -116,7 +116,8 @@ func (p winPointer) Scroll(steps int) error {
 	if err := p.CheckDisplay(); err != nil {
 		return err
 	}
-	const wheelDelta = 120
+	// Use three quarters of a Windows wheel notch (120) for each remote step.
+	const wheelDelta = 90
 	return inject(mouseInput{flags: wheel, data: uint32(int32(steps * wheelDelta))})
 }
 
