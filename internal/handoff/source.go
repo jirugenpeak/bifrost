@@ -1,0 +1,229 @@
+package handoff
+
+import (
+	"fmt"
+
+	"github.com/jirugenpeak/cursorbridge/internal/wire"
+)
+
+type Side string
+
+const (
+	Right Side = "right"
+	Left  Side = "left"
+	Above Side = "above"
+	Below Side = "below"
+)
+
+type Point struct{ X, Y int }
+type Display struct{ Width, Height int }
+
+func (d Display) Valid() bool {
+	return d.Width >= 2 && d.Width <= 32768 && d.Height >= 2 && d.Height <= 32768
+}
+
+func (d Display) contains(p Point) bool {
+	return p.X >= 0 && p.X < d.Width && p.Y >= 0 && p.Y < d.Height
+}
+
+type Motion struct {
+	Suppress bool
+	Warp     *Point
+}
+
+// Source is driven by the Mac event loop. Offer must never block and reports
+// whether the ordered queue accepted the message.
+type Source struct {
+	local, remote                 Display
+	side                          Side
+	offer                         func(wire.Message) bool
+	connected, active, needsInset bool
+	pressed, suppressRelease      uint8
+	position, lastLocal, parked   Point
+	sawLocalMove                  bool
+}
+
+func NewSource(local, remote Display, side Side, offer func(wire.Message) bool) (*Source, error) {
+	if !local.Valid() || !remote.Valid() {
+		return nil, fmt.Errorf("invalid primary display dimensions")
+	}
+	switch side {
+	case Right, Left, Above, Below:
+	default:
+		return nil, fmt.Errorf("invalid placement %q", side)
+	}
+	return &Source{local: local, remote: remote, side: side, offer: offer, connected: true}, nil
+}
+
+func (s *Source) Active() bool    { return s.active }
+func (s *Source) Connected() bool { return s.connected }
+
+func scale(position, fromSize, toSize int) int {
+	position = min(max(position, 0), fromSize-1)
+	return (position*(toSize-1) + (fromSize-1)/2) / (fromSize - 1)
+}
+
+func (s *Source) edgeDistance(p Point) int {
+	switch s.side {
+	case Right:
+		return s.local.Width - 1 - p.X
+	case Left:
+		return p.X
+	case Above:
+		return p.Y
+	default:
+		return s.local.Height - 1 - p.Y
+	}
+}
+
+func (s *Source) outward(delta Point) bool {
+	switch s.side {
+	case Right:
+		return delta.X > 0
+	case Left:
+		return delta.X < 0
+	case Above:
+		return delta.Y < 0
+	default:
+		return delta.Y > 0
+	}
+}
+
+func (s *Source) entry(p Point) Point {
+	x := scale(p.X, s.local.Width, s.remote.Width)
+	y := scale(p.Y, s.local.Height, s.remote.Height)
+	switch s.side {
+	case Right:
+		return Point{min(2, s.remote.Width-1), y}
+	case Left:
+		return Point{max(0, s.remote.Width-3), y}
+	case Above:
+		return Point{x, max(0, s.remote.Height-3)}
+	default:
+		return Point{x, min(2, s.remote.Height-1)}
+	}
+}
+
+func (s *Source) crossesBack(p Point) bool {
+	switch s.side {
+	case Right:
+		return p.X < 0
+	case Left:
+		return p.X >= s.remote.Width
+	case Above:
+		return p.Y >= s.remote.Height
+	default:
+		return p.Y < 0
+	}
+}
+
+func (s *Source) returnPoint() Point {
+	x := scale(s.position.X, s.remote.Width, s.local.Width)
+	y := scale(s.position.Y, s.remote.Height, s.local.Height)
+	switch s.side {
+	case Right:
+		return Point{max(0, s.local.Width-3), y}
+	case Left:
+		return Point{min(2, s.local.Width-1), y}
+	case Above:
+		return Point{x, min(2, s.local.Height-1)}
+	default:
+		return Point{x, max(0, s.local.Height-3)}
+	}
+}
+
+func (s *Source) Move(p, delta Point) Motion {
+	if !s.connected {
+		return Motion{}
+	}
+	if !s.active {
+		distance := s.edgeDistance(p)
+		if distance >= 8 {
+			s.needsInset = false
+		}
+		wasAtEdge := s.sawLocalMove && s.edgeDistance(s.lastLocal) <= 1
+		s.lastLocal, s.sawLocalMove = p, true
+		if s.needsInset || !wasAtEdge || distance > 1 || !s.outward(delta) || s.pressed != 0 {
+			return Motion{}
+		}
+		target := s.entry(p)
+		if !s.offer(wire.Message{Kind: wire.Enter, X: target.X, Y: target.Y}) {
+			return s.Disconnect()
+		}
+		s.active = true
+		s.position, s.parked = target, p
+		return Motion{Suppress: true, Warp: &s.parked}
+	}
+
+	target := Point{s.position.X + delta.X, s.position.Y + delta.Y}
+	s.position = Point{
+		min(max(target.X, 0), s.remote.Width-1),
+		min(max(target.Y, 0), s.remote.Height-1),
+	}
+	if s.pressed == 0 && s.crossesBack(target) {
+		return s.returnHome()
+	}
+	if !s.offer(wire.Message{Kind: wire.Move, X: s.position.X, Y: s.position.Y}) {
+		return s.Disconnect()
+	}
+	if s.parked != p {
+		return Motion{Suppress: true, Warp: &s.parked}
+	}
+	return Motion{Suppress: true}
+}
+
+func (s *Source) Button(button int, down bool) Motion {
+	bit := uint8(1 << button)
+	if down {
+		s.pressed |= bit
+	} else {
+		s.pressed &^= bit
+		if s.suppressRelease&bit != 0 {
+			s.suppressRelease &^= bit
+			return Motion{Suppress: true}
+		}
+	}
+	if !s.active {
+		return Motion{}
+	}
+	if button < 2 && !s.offer(wire.Message{Kind: wire.Button, Button: button, Down: down}) {
+		return s.Disconnect()
+	}
+	return Motion{Suppress: true}
+}
+
+func (s *Source) Scroll(verticalSteps int) Motion {
+	if !s.active {
+		return Motion{}
+	}
+	steps := min(max(verticalSteps, -120), 120)
+	if steps != 0 && !s.offer(wire.Message{Kind: wire.Wheel, Steps: steps}) {
+		return s.Disconnect()
+	}
+	return Motion{Suppress: true}
+}
+
+func (s *Source) returnHome() Motion {
+	if !s.active {
+		return Motion{}
+	}
+	if !s.offer(wire.Message{Kind: wire.Leave}) {
+		return s.Disconnect()
+	}
+	return s.recover()
+}
+
+func (s *Source) Disconnect() Motion {
+	s.connected = false
+	return s.recover()
+}
+
+func (s *Source) recover() Motion {
+	if !s.active {
+		return Motion{}
+	}
+	target := s.returnPoint()
+	s.active, s.needsInset, s.sawLocalMove = false, true, false
+	s.suppressRelease |= s.pressed
+	return Motion{Suppress: true, Warp: &target}
+}
