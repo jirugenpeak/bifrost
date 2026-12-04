@@ -117,7 +117,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	path := flags.String("identity", "", "path of the local private identity file")
 	keyboard := flags.Bool("keyboard", false, "enable keyboard sharing with the paired laptop")
 	var address, side, interfaceName *string
-	var noDiscovery *bool
+	var noDiscovery, macShortcuts *bool
 	if command == "receive" {
 		address = flags.String("listen", "0.0.0.0:47474", "local Windows IP address and port")
 		interfaceName = flags.String("interface", "", "network adapter to advertise on (prefers Wi-Fi)")
@@ -125,6 +125,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	} else {
 		address = flags.String("connect", "", "optional Windows IP address and port")
 		side = flags.String("side", "left", "placement of Windows relative to Mac")
+		macShortcuts = flags.Bool("mac-shortcuts", false, "map Command+C/V/X to Windows Ctrl+C/V/X")
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -163,6 +164,9 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	if isReceiver {
 		return receive(ctx, *address, *interfaceName, !*noDiscovery, *keyboard, config)
 	}
+	if *macShortcuts && !*keyboard {
+		return errors.New("--mac-shortcuts requires --keyboard")
+	}
 	display, err := platform.SourceDisplay()
 	if err != nil {
 		return err
@@ -174,7 +178,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 		if err != nil {
 			return err
 		}
-		_, err = source(ctx, session, display, placement, *keyboard, nil)
+		_, err = source(ctx, session, display, placement, *keyboard, *macShortcuts, nil)
 		return err
 	}
 	public, err := os.ReadFile(*peer)
@@ -185,7 +189,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	if err != nil {
 		return err
 	}
-	return watch(ctx, config, fingerprint, display, placement, *keyboard)
+	return watch(ctx, config, fingerprint, display, placement, *keyboard, *macShortcuts)
 }
 
 func receive(ctx context.Context, address, interfaceName string, advertise, keyboard bool, config *tls.Config) error {
