@@ -141,12 +141,33 @@ Supported keys follow the pointer. Keep buttons and supported keys released when
 
 This first pass covers ANSI letters, numbers, punctuation, editing and navigation keys, F1–F12, and left and right modifiers. Caps Lock, Fn, and media keys stay on the Mac. ISO- and JIS-specific key positions are outside this first version. Bifrost forwards key positions over the paired connection and keeps no keystroke history.
 
+## Menu bar and tray
+
+After pairing, close any running `source` and `receive` processes. To use the desktop controls with the keyboard enabled, run these from the same repository folders.
+
+macOS
+
+```sh
+./bin/bifrost controls --keyboard
+```
+
+Windows
+
+```powershell
+.\bin\bifrost.exe controls --keyboard
+```
+
+Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windows. Windows may place it under **Show hidden icons**. Bifrost starts paused on both machines. Choose **Resume** on Windows to allow the saved Mac to connect, then choose **Resume** on the Mac to discover Windows and approve the macOS prompt. Omit `--keyboard` on both machines for pointer-only sharing. `controls` accepts the same options as `source` on the Mac and `receive` on Windows.
+
+**Pause** and **Quit Bifrost** end sharing and restore local input. If the Mac approval dialog is still open, dismiss it to finish pausing or quitting immediately. Escape while controlling Windows also stops the Mac session. Choose **Resume** on the Mac to share again. If Wi-Fi drops, a resumed Mac returns to discovery and asks before sharing again. Keep the launch terminals open.
+
 ## Manual two-laptop checklist
 
 - [ ] Put Windows on the left. Start both commands without an IP, approve the macOS prompt, and cross at about 25%, 50%, and 75% of the Mac screen height. Check the entry height on Windows and the relative height on return.
 - [ ] Click a harmless target on Windows once. Verify the Mac app gets no click. Try a right-click, vertical scroll, and a drag within Windows.
 - [ ] Press Escape on the Mac while controlling Windows. Verify immediate Mac control and that Windows can click again.
 - [ ] Connect again, hold a drag on Windows, and turn off Wi-Fi on either laptop. Verify that Mac control returns and the Windows receiver releases the held button after roughly one second. A release can drop the dragged item at its current position. Reconnect and verify no previous input repeats.
+- [ ] With `controls` on both laptops, check the paused, waiting, and connected states. Pause on either side and verify input returns to the Mac. Resume, then sleep and wake Windows or change its Wi-Fi address to check rediscovery without typing an IP.
 - [ ] Repeat at Windows display scaling above 100%. Then try the other placements.
 - [ ] With `--keyboard` enabled on both machines, type into Windows Notepad, then try Shift, both Ctrl keys, and the arrow keys. Verify the Mac foreground app receives the supported keys only while the pointer is local. Hold Shift and cut Wi-Fi, then type on the Windows keyboard to check that Shift was released.
 

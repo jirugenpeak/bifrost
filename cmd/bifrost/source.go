@@ -75,6 +75,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 		}
 	}()
 	if approve != nil {
+		reportStatus(ctx, "Waiting for approval")
 		fmt.Println("Paired Windows receiver found. Waiting for your approval on the Mac.")
 		approved, err := approve()
 		if err != nil {
@@ -94,6 +95,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	if keyboard {
 		fmt.Println("Keyboard sharing is enabled while the pointer is on Windows.")
 	}
+	reportStatus(ctx, "Connected to Windows")
 	nativeErr := platform.RunSource(session, controller)
 	stoppedLocally := session.Err() == nil
 	if nativeErr != nil {
@@ -108,6 +110,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 
 func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side, keyboard bool) error {
 	fmt.Println("Looking for your paired Windows receiver. Ctrl+C stops discovery.")
+	reportStatus(ctx, "Looking for Windows")
 	var missed int
 	var declined bool
 	var reportedDialFailure bool
@@ -147,11 +150,13 @@ func watch(ctx context.Context, config *tls.Config, fingerprint string, display 
 				})
 				if errors.Is(err, errReceiverLost) {
 					fmt.Println(err)
+					reportStatus(ctx, "Looking for Windows")
 					break
 				}
 				if !declined || err != nil {
 					return err
 				}
+				reportStatus(ctx, "Skipped. Waiting for Windows to reappear")
 				fmt.Println("Sharing skipped. Bifrost will ask again when the receiver reappears.")
 				break
 			}

@@ -1,0 +1,60 @@
+//go:build (darwin && cgo) || windows
+
+package main
+
+import (
+	"context"
+	_ "embed"
+	"runtime"
+
+	"fyne.io/systray"
+)
+
+//go:embed icons/menu.png
+var menuIcon []byte
+
+//go:embed icons/tray.ico
+var trayIcon []byte
+
+func controls(ctx context.Context, args []string) error {
+	role := "receive"
+	if runtime.GOOS == "darwin" {
+		role = "source"
+	}
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		return connectWithFlags(ctx, role, "bifrost controls", args)
+	}
+	systray.Run(func() {
+		systray.SetTemplateIcon(menuIcon, trayIcon)
+		status := systray.AddMenuItem("Paused", "")
+		status.Disable()
+		systray.AddSeparator()
+		resume := systray.AddMenuItem("Resume", "Start discovery or listening")
+		pause := systray.AddMenuItem("Pause", "End sharing until you resume")
+		pause.Disable()
+		quit := systray.AddMenuItem("Quit Bifrost", "")
+		// onReady must return so the native event loop can display the menu.
+		go func() {
+			runControls(ctx, resume.ClickedCh, pause.ClickedCh, quit.ClickedCh,
+				func(state string, canResume, canPause bool) {
+					status.SetTitle(state)
+					systray.SetTooltip("Bifrost: " + state)
+					setMenuEnabled(resume, canResume)
+					setMenuEnabled(pause, canPause)
+				},
+				func(session context.Context) error {
+					return connectWithFlags(session, role, "bifrost controls", args)
+				})
+			systray.Quit()
+		}()
+	}, nil)
+	return nil
+}
+
+func setMenuEnabled(item *systray.MenuItem, enabled bool) {
+	if enabled {
+		item.Enable()
+	} else {
+		item.Disable()
+	}
+}

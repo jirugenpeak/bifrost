@@ -26,6 +26,7 @@ const usage = `Usage:
   bifrost fingerprint PUBLIC.pem
   bifrost receive                     (Windows, advertises over mDNS)
   bifrost source                      (Mac, discovers paired Windows on the left)
+  bifrost controls                    (menu bar or tray, starts paused)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
 
@@ -62,6 +63,8 @@ func run(ctx context.Context, args []string) error {
 		return printFingerprint(cert)
 	case "receive", "source":
 		return connect(ctx, args[0], args[1:])
+	case "controls":
+		return controls(ctx, args[1:])
 	case "probe":
 		return probe(ctx, args[1:])
 	default:
@@ -105,7 +108,11 @@ func identity(args []string) error {
 }
 
 func connect(ctx context.Context, command string, args []string) error {
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	return connectWithFlags(ctx, command, command, args)
+}
+
+func connectWithFlags(ctx context.Context, command, name string, args []string) error {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	peer := flags.String("peer", "", "verified public certificate (defaults to the saved peer)")
 	path := flags.String("identity", "", "path of the local private identity file")
 	keyboard := flags.Bool("keyboard", false, "enable keyboard sharing with the paired laptop")
@@ -120,6 +127,9 @@ func connect(ctx context.Context, command string, args []string) error {
 		side = flags.String("side", "left", "placement of Windows relative to Mac")
 	}
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if flags.NArg() != 0 {
@@ -159,6 +169,7 @@ func connect(ctx context.Context, command string, args []string) error {
 	}
 	placement := handoff.Side(*side)
 	if *address != "" {
+		reportStatus(ctx, "Connecting to Windows")
 		session, err := dialReceiver(ctx, *address, config)
 		if err != nil {
 			return err
@@ -192,12 +203,22 @@ func receive(ctx context.Context, address, interfaceName string, advertise, keyb
 	defer stop()
 	fmt.Println("Waiting for the paired Mac at", listener.Addr())
 	if advertise {
+		published := make(chan struct{})
+		defer func() {
+			cancel()
+			<-published
+		}()
 		fingerprint := fmt.Sprintf("%x", sha256.Sum256(config.Certificates[0].Certificate[0]))
-		go discovery.Publish(ctx, listener.Addr().(*net.TCPAddr), interfaceName, fingerprint, func(err error) {
-			fmt.Fprintln(os.Stderr, "Discovery:", err)
-		})
+		bound := listener.Addr().(*net.TCPAddr)
+		go func() {
+			defer close(published)
+			discovery.Publish(ctx, bound, interfaceName, fingerprint, func(err error) {
+				fmt.Fprintln(os.Stderr, "Discovery:", err)
+			})
+		}()
 	}
 	for {
+		reportStatus(ctx, "Waiting for Mac")
 		conn, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
@@ -237,6 +258,7 @@ func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
 		return err
 	}
 	fmt.Println("Paired Mac connected")
+	reportStatus(ctx, "Connected to Mac")
 	return peer.Run(ctx, nil, receiver.Apply)
 }
 
