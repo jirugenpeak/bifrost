@@ -9,7 +9,7 @@ import (
 	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
-func TestConnectionClosesDuringDrag(t *testing.T) {
+func TestConnectionClosesDuringModifiedDrag(t *testing.T) {
 	mac, windows := net.Pipe()
 	defer mac.Close()
 	defer windows.Close()
@@ -23,7 +23,9 @@ func TestConnectionClosesDuringDrag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receiver := Receiver{Display: display, Pointer: &fakePointer{}}
+	source.EnableKeyboard()
+	keyboard := &fakeKeyboard{}
+	receiver := Receiver{Display: display, Pointer: &fakePointer{}, Keyboard: keyboard}
 	down := make(chan struct{})
 	result := make(chan error, 1)
 	go func() {
@@ -46,6 +48,7 @@ func TestConnectionClosesDuringDrag(t *testing.T) {
 
 	source.Move(point, Point{4, 0})
 	source.Move(point, Point{4, 0})
+	source.Key(scanCtrl, true)
 	source.Button(0, true)
 	select {
 	case <-down:
@@ -63,6 +66,10 @@ func TestConnectionClosesDuringDrag(t *testing.T) {
 	case err := <-result:
 		if err != nil || receiver.Pointer.(*fakePointer).held[0] {
 			t.Fatalf("receiver left the button held: %v", err)
+		}
+		if len(keyboard.events) != 2 || keyboard.events[0].Scan != scanCtrl ||
+			!keyboard.events[0].Down || keyboard.events[1].Scan != scanCtrl || keyboard.events[1].Down {
+			t.Fatalf("receiver did not release the modifier: %v", keyboard.events)
 		}
 	case <-ctx.Done():
 		t.Fatal("receiver never released")

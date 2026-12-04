@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jirugenpeak/bifrost/internal/keymap"
 	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
@@ -13,11 +14,18 @@ type Pointer interface {
 	Scroll(steps int) error
 }
 
+type Keyboard interface {
+	Key(scan uint16, down bool) error
+}
+
 type Receiver struct {
-	Display Display
-	Pointer Pointer
-	active  bool
-	held    [2]bool
+	Display    Display
+	Pointer    Pointer
+	Keyboard   Keyboard
+	active     bool
+	keysActive bool
+	held       [2]bool
+	keys       map[uint16]struct{}
 }
 
 func (r *Receiver) Apply(m wire.Message) error {
@@ -25,10 +33,14 @@ func (r *Receiver) Apply(m wire.Message) error {
 		if r.active {
 			return errors.New("pointer already active")
 		}
+		if m.Keyboard && r.Keyboard == nil {
+			return errors.New("keyboard sharing is disabled")
+		}
 		if err := r.move(m); err != nil {
 			return err
 		}
 		r.active = true
+		r.keysActive = m.Keyboard
 		return nil
 	}
 	if !r.active {
@@ -49,6 +61,8 @@ func (r *Receiver) Apply(m wire.Message) error {
 		}
 		r.held[m.Button] = m.Down
 		return nil
+	case wire.Key:
+		return r.applyKey(m)
 	case wire.Wheel:
 		if m.Steps == 0 || m.Steps < -120 || m.Steps > 120 {
 			return errors.New("invalid scroll delta")
@@ -59,6 +73,30 @@ func (r *Receiver) Apply(m wire.Message) error {
 	default:
 		return fmt.Errorf("unexpected message %q", m.Kind)
 	}
+}
+
+func (r *Receiver) applyKey(m wire.Message) error {
+	if !r.keysActive {
+		return errors.New("keyboard sharing is disabled")
+	}
+	if !keymap.Supported(m.Scan) {
+		return errors.New("unsupported keyboard scan code")
+	}
+	if _, held := r.keys[m.Scan]; !m.Down && !held {
+		return nil
+	}
+	if err := r.Keyboard.Key(m.Scan, m.Down); err != nil {
+		return err
+	}
+	if m.Down {
+		if r.keys == nil {
+			r.keys = make(map[uint16]struct{})
+		}
+		r.keys[m.Scan] = struct{}{}
+	} else {
+		delete(r.keys, m.Scan)
+	}
+	return nil
 }
 
 func (r *Receiver) move(m wire.Message) error {
@@ -72,6 +110,7 @@ func (r *Receiver) move(m wire.Message) error {
 // Release runs after the session ends, even when a read or injection fails.
 func (r *Receiver) Release() error {
 	r.active = false
+	r.keysActive = false
 	var result error
 	for button, held := range r.held {
 		if held {
@@ -81,6 +120,13 @@ func (r *Receiver) Release() error {
 			}
 			result = errors.Join(result, err)
 		}
+	}
+	for scan := range r.keys {
+		err := r.Keyboard.Key(scan, false)
+		if err == nil {
+			delete(r.keys, scan)
+		}
+		result = errors.Join(result, err)
 	}
 	return result
 }

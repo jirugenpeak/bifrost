@@ -31,6 +31,7 @@ const usage = `Usage:
 
 Peer certificates default to mac-public.pem and win-public.pem next to identity.pem.
 Use receive --listen IP:PORT or source --connect IP:PORT for manual addressing.
+Pass --keyboard to both receive and source to share supported keys.
 Placement is relative to the Mac. Use --side right, above, or below to change it.`
 
 func main() {
@@ -107,6 +108,7 @@ func connect(ctx context.Context, command string, args []string) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	peer := flags.String("peer", "", "verified public certificate (defaults to the saved peer)")
 	path := flags.String("identity", "", "path of the local private identity file")
+	keyboard := flags.Bool("keyboard", false, "enable keyboard sharing with the paired laptop")
 	var address, side, interfaceName *string
 	var noDiscovery *bool
 	if command == "receive" {
@@ -149,7 +151,7 @@ func connect(ctx context.Context, command string, args []string) error {
 		return err
 	}
 	if isReceiver {
-		return receive(ctx, *address, *interfaceName, !*noDiscovery, config)
+		return receive(ctx, *address, *interfaceName, !*noDiscovery, *keyboard, config)
 	}
 	display, err := platform.SourceDisplay()
 	if err != nil {
@@ -161,7 +163,7 @@ func connect(ctx context.Context, command string, args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = source(ctx, session, display, placement, nil)
+		_, err = source(ctx, session, display, placement, *keyboard, nil)
 		return err
 	}
 	public, err := os.ReadFile(*peer)
@@ -172,10 +174,10 @@ func connect(ctx context.Context, command string, args []string) error {
 	if err != nil {
 		return err
 	}
-	return watch(ctx, config, fingerprint, display, placement)
+	return watch(ctx, config, fingerprint, display, placement, *keyboard)
 }
 
-func receive(ctx context.Context, address, interfaceName string, advertise bool, config *tls.Config) error {
+func receive(ctx context.Context, address, interfaceName string, advertise, keyboard bool, config *tls.Config) error {
 	if err := platform.PrepareReceiver(); err != nil {
 		return err
 	}
@@ -203,13 +205,13 @@ func receive(ctx context.Context, address, interfaceName string, advertise bool,
 			}
 			return err
 		}
-		if err := serve(ctx, conn.(*tls.Conn)); err != nil && ctx.Err() == nil {
+		if err := serve(ctx, conn.(*tls.Conn), keyboard); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "Session ended:", err)
 		}
 	}
 }
 
-func serve(ctx context.Context, conn *tls.Conn) (result error) {
+func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
 	defer conn.Close()
 	handshake, cancel := context.WithTimeout(ctx, 5*time.Second)
 	err := conn.HandshakeContext(handshake)
@@ -222,9 +224,16 @@ func serve(ctx context.Context, conn *tls.Conn) (result error) {
 		return err
 	}
 	receiver := handoff.Receiver{Display: display, Pointer: pointer}
+	if keyboard {
+		var ok bool
+		receiver.Keyboard, ok = pointer.(handoff.Keyboard)
+		if !ok {
+			return errors.New("the Windows input adapter does not support keyboard sharing")
+		}
+	}
 	defer func() { result = errors.Join(result, receiver.Release()) }()
 	peer := wire.NewPeer(conn)
-	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height}); err != nil {
+	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard}); err != nil {
 		return err
 	}
 	fmt.Println("Paired Mac connected")

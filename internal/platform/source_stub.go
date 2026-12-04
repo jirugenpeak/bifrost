@@ -13,7 +13,7 @@ func SourceDisplay() (handoff.Display, error) {
 	return handoff.Display{}, errors.New("source requires macOS with cgo enabled")
 }
 
-func ApproveReceiver() (bool, error) {
+func ApproveReceiver(bool) (bool, error) {
 	_, err := SourceDisplay()
 	return false, err
 }

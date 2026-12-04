@@ -16,8 +16,9 @@ import (
 )
 
 type receiverSession struct {
-	peer    *wire.Peer
-	display handoff.Display
+	peer     *wire.Peer
+	display  handoff.Display
+	keyboard bool
 }
 
 var errReceiverLost = errors.New("Windows receiver disconnected")
@@ -39,18 +40,24 @@ func dialReceiver(ctx context.Context, address string, config *tls.Config) (rece
 		peer.Close()
 		return receiverSession{}, errors.New("invalid receiver greeting")
 	}
-	return receiverSession{peer: peer, display: display}, nil
+	return receiverSession{peer: peer, display: display, keyboard: hello.Keyboard}, nil
 }
 
 // source keeps the authenticated session alive while asking for approval.
 // No event tap is installed until approval. The caller may continue watching
 // after a declined or expired invitation.
-func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, approve func() (bool, error)) (declined bool, result error) {
+func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, keyboard bool, approve func() (bool, error)) (declined bool, result error) {
 	defer receiver.peer.Close()
+	if keyboard && !receiver.keyboard {
+		return false, errors.New("Windows has not enabled keyboard sharing; update Bifrost and start receive --keyboard")
+	}
 	outbox := wire.NewOutbox()
 	controller, err := handoff.NewSource(display, receiver.display, side, outbox.Offer)
 	if err != nil {
 		return false, err
+	}
+	if keyboard {
+		controller.EnableKeyboard()
 	}
 	session, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
@@ -83,7 +90,10 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 			return true, nil
 		}
 	}
-	fmt.Printf("Paired receiver on the %s. Escape or Ctrl+C stops sharing and returns to Mac.\n", side)
+	fmt.Printf("Paired receiver on the %s. Escape leaves Windows and stops sharing.\n", side)
+	if keyboard {
+		fmt.Println("Keyboard sharing is enabled while the pointer is on Windows.")
+	}
 	nativeErr := platform.RunSource(session, controller)
 	stoppedLocally := session.Err() == nil
 	if nativeErr != nil {
@@ -96,7 +106,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	return false, errReceiverLost
 }
 
-func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side) error {
+func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side, keyboard bool) error {
 	fmt.Println("Looking for your paired Windows receiver. Ctrl+C stops discovery.")
 	var missed int
 	var declined bool
@@ -132,7 +142,9 @@ func watch(ctx context.Context, config *tls.Config, fingerprint string, display 
 					continue
 				}
 				reportedDialFailure = false
-				declined, err = source(ctx, session, display, side, platform.ApproveReceiver)
+				declined, err = source(ctx, session, display, side, keyboard, func() (bool, error) {
+					return platform.ApproveReceiver(keyboard)
+				})
 				if errors.Is(err, errReceiverLost) {
 					fmt.Println(err)
 					break

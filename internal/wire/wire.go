@@ -23,6 +23,7 @@ const (
 	Enter  Kind = "enter"
 	Move   Kind = "move"
 	Button Kind = "button"
+	Key    Kind = "key"
 	Wheel  Kind = "wheel"
 	Leave  Kind = "leave"
 )
@@ -38,6 +39,9 @@ type Message struct {
 	Button  int  `json:"button,omitempty"`
 	Down    bool `json:"down,omitempty"`
 	Steps   int  `json:"steps,omitempty"`
+	// Hello advertises keyboard support. Enter opts in for that crossing.
+	Keyboard bool   `json:"keyboard,omitempty"`
+	Scan     uint16 `json:"scan,omitempty"`
 }
 
 type Peer struct {

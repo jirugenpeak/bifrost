@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -24,12 +25,23 @@ const (
 	rightUp   = 0x0010
 	wheel     = 0x0800
 	absolute  = 0x8000
+
+	inputKeyboard = 1
+	keyExtended   = 0x0001
+	keyUp         = 0x0002
+	keyScanCode   = 0x0008
 )
 
 type mouseInput struct {
 	x, y              int32
 	data, flags, time uint32
 	extraInfo         uintptr
+}
+
+type keyboardInput struct {
+	virtualKey, scan uint16
+	flags, time      uint32
+	extraInfo        uintptr
 }
 
 // The MOUSEINPUT member is the largest alternative in the Win32 INPUT union.
@@ -89,9 +101,32 @@ func (p winPointer) Scroll(steps int) error {
 	return inject(mouseInput{flags: wheel, data: uint32(int32(steps * wheelDelta))})
 }
 
+func (p winPointer) Key(scan uint16, down bool) error {
+	record := input{kind: inputKeyboard}
+	// The union starts at mouse. Write KEYBDINPUT into that aligned storage.
+	*(*keyboardInput)(unsafe.Pointer(&record.mouse)) = keyboardEvent(scan, down)
+	return sendRecord(&record)
+}
+
+func keyboardEvent(scan uint16, down bool) keyboardInput {
+	event := keyboardInput{scan: scan & 0xff, flags: keyScanCode}
+	if scan>>8 == 0xe0 {
+		event.flags |= keyExtended
+	}
+	if !down {
+		event.flags |= keyUp
+	}
+	return event
+}
+
 func inject(mouse mouseInput) error {
 	record := input{mouse: mouse}
-	result, _, err := sendInput.Call(1, uintptr(unsafe.Pointer(&record)), unsafe.Sizeof(record))
+	return sendRecord(&record)
+}
+
+func sendRecord(record *input) error {
+	result, _, err := sendInput.Call(1, uintptr(unsafe.Pointer(record)), unsafe.Sizeof(*record))
+	runtime.KeepAlive(record)
 	if result != 1 {
 		return fmt.Errorf("SendInput inserted %d of 1 events: %w", result, err)
 	}

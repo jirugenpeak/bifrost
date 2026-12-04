@@ -39,6 +39,7 @@ type Source struct {
 	offer                         func(wire.Message) bool
 	connected, active, needsInset bool
 	pressed, suppressRelease      uint8
+	keys                          map[uint16]struct{}
 	position, lastLocal, parked   Point
 	sawLocalMove                  bool
 }
@@ -57,6 +58,32 @@ func NewSource(local, remote Display, side Side, offer func(wire.Message) bool) 
 
 func (s *Source) Active() bool    { return s.active }
 func (s *Source) Connected() bool { return s.connected }
+
+func (s *Source) EnableKeyboard()       { s.keys = make(map[uint16]struct{}) }
+func (s *Source) KeyboardEnabled() bool { return s.keys != nil }
+
+func (s *Source) gestureHeld() bool {
+	return s.pressed != 0 || len(s.keys) != 0
+}
+
+func (s *Source) Key(scan uint16, down bool) Motion {
+	if !s.KeyboardEnabled() || scan == 0 {
+		return Motion{}
+	}
+	_, wasDown := s.keys[scan]
+	if down {
+		s.keys[scan] = struct{}{}
+	} else {
+		delete(s.keys, scan)
+	}
+	if !s.active {
+		return Motion{}
+	}
+	if (down || wasDown) && !s.offer(wire.Message{Kind: wire.Key, Scan: scan, Down: down}) {
+		return s.Disconnect()
+	}
+	return Motion{Suppress: true}
+}
 
 func scale(position, fromSize, toSize int) int {
 	position = min(max(position, 0), fromSize-1)
@@ -143,11 +170,11 @@ func (s *Source) Move(p, delta Point) Motion {
 		}
 		wasAtEdge := s.sawLocalMove && s.edgeDistance(s.lastLocal) <= 1
 		s.lastLocal, s.sawLocalMove = p, true
-		if s.needsInset || !wasAtEdge || distance > 1 || !s.outward(delta) || s.pressed != 0 {
+		if s.needsInset || !wasAtEdge || distance > 1 || !s.outward(delta) || s.gestureHeld() {
 			return Motion{}
 		}
 		target := s.entry(p)
-		if !s.offer(wire.Message{Kind: wire.Enter, X: target.X, Y: target.Y}) {
+		if !s.offer(wire.Message{Kind: wire.Enter, X: target.X, Y: target.Y, Keyboard: s.KeyboardEnabled()}) {
 			return s.Disconnect()
 		}
 		s.active = true
@@ -160,7 +187,7 @@ func (s *Source) Move(p, delta Point) Motion {
 		min(max(target.X, 0), s.remote.Width-1),
 		min(max(target.Y, 0), s.remote.Height-1),
 	}
-	if s.pressed == 0 && s.crossesBack(target) {
+	if !s.gestureHeld() && s.crossesBack(target) {
 		return s.returnHome()
 	}
 	if !s.offer(wire.Message{Kind: wire.Move, X: s.position.X, Y: s.position.Y}) {

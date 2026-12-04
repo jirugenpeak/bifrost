@@ -14,6 +14,7 @@ import (
 	"runtime"
 
 	"github.com/jirugenpeak/bifrost/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/keymap"
 )
 
 var currentSource *macSource
@@ -24,8 +25,15 @@ type macSource struct {
 	escapeHeld bool
 }
 
-func ApproveReceiver() (bool, error) {
-	answer := C.cb_approve_receiver()
+func keyboardFlag(enabled bool) C.int {
+	if enabled {
+		return 1
+	}
+	return 0
+}
+
+func ApproveReceiver(keyboard bool) (bool, error) {
+	answer := C.cb_approve_receiver(keyboardFlag(keyboard))
 	if answer < 0 {
 		return false, errors.New("could not show the macOS sharing prompt; use --connect for a manual session")
 	}
@@ -51,12 +59,20 @@ func RunSource(ctx context.Context, source *handoff.Source) error {
 	}
 	currentSource = &session
 	defer func() { currentSource = nil }()
-	if C.cb_start() == 0 {
+	if C.cb_start(keyboardFlag(source.KeyboardEnabled())) == 0 {
 		return errors.New("could not create the macOS event tap; check Accessibility and Input Monitoring")
 	}
 	defer C.cb_stop()
 	defer func() { session.apply(source.Disconnect()) }()
 
+	if source.KeyboardEnabled() {
+		for code := uint16(0); code < 128; code++ {
+			scan := keymap.WindowsScan(code)
+			if scan != 0 && bool(C.CGEventSourceKeyState(C.kCGEventSourceStateHIDSystemState, C.CGKeyCode(code))) {
+				source.Key(scan, true)
+			}
+		}
+	}
 	for ctx.Err() == nil && source.Connected() {
 		C.cb_tick()
 	}
@@ -91,6 +107,8 @@ func cbHandle(kind, a, b, c, d C.int) C.int {
 		return s.apply(s.controller.Button(int(a), b != 0))
 	case C.CB_SCROLL:
 		return s.apply(s.controller.Scroll(int(a)))
+	case C.CB_KEY:
+		return s.apply(s.controller.Key(keymap.WindowsScan(uint16(a)), b != 0))
 	case C.CB_ESCAPE:
 		if a != 0 && (s.controller.Active() || s.escapeHeld) {
 			s.escapeHeld = true
