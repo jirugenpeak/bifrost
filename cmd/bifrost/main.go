@@ -28,6 +28,7 @@ const usage = `Usage:
   bifrost receive                     (Windows, advertises over mDNS)
   bifrost source                      (Mac, discovers paired Windows on the left)
   bifrost controls                    (menu bar or tray, keyboard enabled)
+  bifrost pair                        (approve a new pairing on both computers)
   bifrost displays                    (list local display IDs)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
@@ -69,6 +70,8 @@ func run(ctx context.Context, args []string) error {
 		return connect(ctx, args[0], args[1:])
 	case "controls":
 		return controls(ctx, args[1:])
+	case "pair":
+		return pairCommand(ctx, args[1:])
 	case "displays":
 		return listDisplays(args[1:])
 	case "probe":

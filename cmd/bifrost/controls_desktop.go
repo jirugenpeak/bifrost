@@ -48,6 +48,7 @@ func controls(ctx context.Context, args []string) error {
 		if role == "source" {
 			reportArrangement = addArrangementMenu(ctx)
 		}
+		addPairingMenu(ctx, role == "receive")
 		quit := systray.AddMenuItem("Quit Bifrost", "")
 		// onReady must return so the native event loop can display the menu.
 		go func() {
@@ -118,4 +119,26 @@ func addArrangementMenu(ctx context.Context) func(*arrangementSession) {
 		current.Store(session)
 		setMenuEnabled(item, session != nil)
 	}
+}
+
+func addPairingMenu(ctx context.Context, windows bool) {
+	item := systray.AddMenuItem("Pair a Computer", "Approve a new Bifrost pairing on both computers")
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-item.ClickedCh:
+				item.Disable()
+				err := pairComputer(ctx, windows, "", item.SetTitle)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "Bifrost pairing:", err)
+					item.SetTitle("Pair a Computer (check log)")
+				} else {
+					item.SetTitle("Paired. Choose Resume")
+				}
+				item.Enable()
+			}
+		}
+	}()
 }

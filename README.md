@@ -12,7 +12,7 @@ Put the computers side by side, then push your Mac cursor past the edge of its s
 - **Optional clipboard sync.** Copy plain text on either computer and paste on the other.
 - **Start at sign-in.** Install a per-user login item on either computer if you want Bifrost available in the background.
 
-Bifrost currently builds from source. First-time pairing uses a one-time exchange of public certificates. The Mac display arranger opens from the Bifrost menu once Windows is connected.
+Bifrost currently builds from source. For first-time setup, compare a pairing code and approve it on both computers. The Mac display arranger opens from the Bifrost menu once Windows is connected.
 
 ## Quick start
 
@@ -40,7 +40,7 @@ go build -o bin/bifrost.exe ./cmd/bifrost
 
 ### 2. Grant access and pair
 
-On the Mac, grant Bifrost access in **System Settings → Privacy & Security → Accessibility** or **Device Control and Data Access**, depending on your macOS version. Follow the [pairing guide](docs/setup.md#pair-the-two-computers) to export and verify a public certificate on each laptop. The guide also explains [Windows Firewall and Mac permissions](docs/setup.md#permissions).
+On the Mac, grant Bifrost access in **System Settings → Privacy & Security → Accessibility** or **Device Control and Data Access**, depending on your macOS version. Start the desktop controls below, then choose **Pair a Computer** on Windows and on the Mac. Compare the full code before approving on both. See the [pairing guide](docs/setup.md#pair-the-two-computers) for the steps and the direct connection fallback. The guide also explains [Windows Firewall and Mac permissions](docs/setup.md#permissions).
 
 ### 3. Start sharing
 
@@ -54,7 +54,7 @@ Run Windows first, then the Mac.
 ./bin/bifrost controls
 ```
 
-Accept the connection prompt on the Mac and push the cursor past the **left** edge. Use **Pause** or **Quit Bifrost** in the menu bar or tray to stop sharing. Windows may place the tray icon under **Show hidden icons**.
+Once the pairing is saved, choose **Resume** on Windows and then on the Mac if sharing is paused. Accept the connection prompt on the Mac and push the cursor past the **left** edge. Use **Pause** or **Quit Bifrost** in the menu bar or tray to stop sharing. Windows may place the tray icon under **Show hidden icons**.
 
 Keyboard sharing is on in desktop controls. Command+C/V/X map to their Ctrl equivalents while you’re on Windows. Windows uses its own keyboard layout. Use `--keyboard=false` on both laptops for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to disable those three remappings.
 

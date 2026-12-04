@@ -11,6 +11,15 @@ Windows input injection is limited to apps at the receiver’s integrity level o
 
 ## Pair the two computers
 
+1. Start `bifrost controls` on both computers on the same network. The controls stay available while waiting for your first pairing.
+2. Choose **Pair a Computer** in the Windows tray, then choose **Pair a Computer** in the Mac menu bar.
+3. Compare the entire code shown by Bifrost on both screens. Approve only if all four groups match. Both computers must approve for Bifrost to save the peer certificate.
+4. Choose **Resume** on Windows and then on the Mac. Accept the Mac’s input-sharing prompt when it appears.
+
+If discovery is blocked, keep the Windows pairing attempt open and run `./bin/bifrost pair --connect WINDOWS_IP:47474` on the Mac with the real Windows Wi-Fi address. Compare the full code before approving.
+
+### Pair manually as a fallback
+
 Export a public certificate on each laptop. The identity file, which contains the private key, stays in your user configuration directory.
 
 macOS

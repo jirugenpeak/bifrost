@@ -2,6 +2,11 @@
 
 ## Manual two-laptop checklist
 
+- [ ] With fresh pairing files, start pairing on Windows first, then on the Mac. Compare the full code, decline on one side, and verify a connection cannot start. Try again and approve on both sides.
+- [ ] With login startup enabled, sign out and back in on each laptop. Check that the Mac menu and Windows tray appear and that sharing works after confirming the Mac prompt.
+- [ ] While holding a mouse button or modifier during a handoff, sleep Windows or unplug the selected display. Verify the Mac regains control and Windows can type and click normally after it wakes or reconnects.
+- [ ] Change the Windows DHCP address on the same trusted network and wait for rediscovery. Approve the new connection and check that handoff works with the same saved pairing.
+
 - [ ] Put Windows on the left. Start both commands without an IP, approve the macOS prompt, and cross at about 25%, 50%, and 75% of the Mac screen height. Check the entry height on Windows and the relative height on return.
 - [ ] Click a harmless target on Windows once. Verify the Mac app gets no click. Try a right-click, vertical scroll, and a drag within Windows.
 - [ ] Press Escape on the Mac while controlling Windows. Verify immediate Mac control and that Windows can click again.
