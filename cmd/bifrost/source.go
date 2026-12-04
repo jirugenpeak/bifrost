@@ -42,7 +42,7 @@ func dialReceiver(ctx context.Context, address string, config *tls.Config) (rece
 		peer.Close()
 		return receiverSession{}, errors.New("invalid receiver greeting")
 	}
-	return receiverSession{peer: peer, display: display, keyboard: hello.Keyboard, clipboard: hello.Clipboard}, nil
+	return receiverSession{peer: peer, display: display, keyboard: hello.Keyboard, clipboard: hello.ClipboardSync}, nil
 }
 
 // source keeps the authenticated session alive while asking for approval.
@@ -58,6 +58,10 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 	if err != nil {
 		return false, err
 	}
+	arranging, hasArrangement := ctx.Value(arrangementKey{}).(arrangementSession)
+	if hasArrangement {
+		controller.SetEdgeSpans(arranging.Layout.Local, arranging.Layout.Remote)
+	}
 	if keyboard {
 		controller.EnableKeyboard()
 		if macShortcuts {
@@ -66,12 +70,12 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 	}
 	session, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	var clipboardReady atomic.Bool
+	var clipboardState atomic.Pointer[clipboardSync]
 	go func() {
 		defer stop()
 		done <- receiver.peer.Run(session, outbox, func(message wire.Message) error {
 			if message.Kind == wire.ClipboardText {
-				return receiveClipboard(session, clipboardReady.Load(), message.Text)
+				return clipboardState.Load().receive(session, message)
 			}
 			return fmt.Errorf("unexpected receiver message %q", message.Kind)
 		})
@@ -101,19 +105,25 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 		}
 	}
 	if clipboardOptedIn(ctx) && receiver.clipboard {
-		clipboardReady.Store(true)
+		sync := newClipboardSync(systemClipboard, outbox.Offer, true)
+		clipboardState.Store(sync)
 		if !outbox.Offer(wire.Message{Kind: wire.ClipboardReady}) {
 			return false, errors.New("could not enable clipboard sharing")
 		}
-		unbind := bindClipboard(session, outbox)
+		stopClipboard := sync.watch(session)
 		defer func() {
 			stop()
-			unbind()
+			stopClipboard()
 		}()
 	}
 	fmt.Printf("Paired receiver on the %s. Escape leaves Windows and stops sharing.\n", side)
 	if keyboard {
 		fmt.Println("Keyboard sharing is enabled while the pointer is on Windows.")
+	}
+	if report, ok := ctx.Value(arrangementReporterKey{}).(func(*arrangementSession)); hasArrangement && ok {
+		arranging.Remote = receiver.display
+		report(&arranging)
+		defer report(nil)
 	}
 	reportStatus(ctx, "Connected to Windows")
 	nativeErr := platform.RunSource(session, controller, display, side)

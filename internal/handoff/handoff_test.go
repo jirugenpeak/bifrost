@@ -162,3 +162,37 @@ func TestSourceCrossesOnlyThroughSelectedExposedEdge(t *testing.T) {
 		t.Fatalf("expected return at the same relative height, got %+v", motion)
 	}
 }
+
+func TestSourceUsesArrangedOverlapInBothDirections(t *testing.T) {
+	var entry wire.Message
+	source, err := NewSource(Display{101, 101}, Display{151, 201}, Right, func(message wire.Message) bool {
+		if message.Kind == wire.Enter {
+			entry = message
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.SetEdgeSpans(EdgeSpan{Start: 2500, End: 7500}, EdgeSpan{Start: 5000, End: FullEdge})
+
+	outward := Point{4, 0}
+	for range 2 {
+		if source.Move(Point{100, 20}, outward).Suppress {
+			t.Fatal("pointer entered outside the arranged overlap")
+		}
+	}
+	source.Move(Point{100, 50}, outward)
+	if !source.Move(Point{100, 50}, outward).Suppress || entry.Y != 150 {
+		t.Fatalf("unexpected entry in remote overlap: %+v", entry)
+	}
+
+	source.Move(Point{100, 50}, Point{X: -5, Y: -75})
+	if !source.Active() {
+		t.Fatal("pointer returned through a Windows edge segment outside the overlap")
+	}
+	result := source.Move(Point{100, 50}, Point{X: -5, Y: 75})
+	if result.Warp == nil || result.Warp.Y != 50 || source.Active() {
+		t.Fatalf("unexpected return from remote overlap: %+v", result)
+	}
+}
