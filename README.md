@@ -139,6 +139,8 @@ Choose **Share Input** in the discovery prompt. For a direct connection, append 
 
 Supported keys follow the pointer. Keep buttons and supported keys released when crossing an edge. The Windows keyboard layout determines the characters typed. Mac **Control** acts as Windows **Ctrl**, **Option** as **Alt**, and **Command** as the **Windows** key. Use **Control+C** for a Windows copy shortcut. Escape stays on the Mac and stops sharing. The Windows receiver releases keys that Bifrost held when the connection ends.
 
+On the Mac, add `--mac-shortcuts` to `source --keyboard` to use Command+C, Command+V, and Command+X in Windows apps. Other Command shortcuts still use the Windows key. This works with automatic discovery and direct connections.
+
 This first pass covers ANSI letters, numbers, punctuation, editing and navigation keys, F1–F12, and left and right modifiers. Caps Lock, Fn, and media keys stay on the Mac. ISO- and JIS-specific key positions are outside this first version. Bifrost forwards key positions over the paired connection and keeps no keystroke history.
 
 ## Manual two-laptop checklist

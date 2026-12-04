@@ -46,7 +46,7 @@ func dialReceiver(ctx context.Context, address string, config *tls.Config) (rece
 // source keeps the authenticated session alive while asking for approval.
 // No event tap is installed until approval. The caller may continue watching
 // after a declined or expired invitation.
-func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, keyboard bool, approve func() (bool, error)) (declined bool, result error) {
+func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, keyboard, macShortcuts bool, approve func() (bool, error)) (declined bool, result error) {
 	defer receiver.peer.Close()
 	if keyboard && !receiver.keyboard {
 		return false, errors.New("Windows has not enabled keyboard sharing; update Bifrost and start receive --keyboard")
@@ -58,6 +58,9 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	}
 	if keyboard {
 		controller.EnableKeyboard()
+		if macShortcuts {
+			controller.EnableMacShortcuts()
+		}
 	}
 	session, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
@@ -106,7 +109,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	return false, errReceiverLost
 }
 
-func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side, keyboard bool) error {
+func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side, keyboard, macShortcuts bool) error {
 	fmt.Println("Looking for your paired Windows receiver. Ctrl+C stops discovery.")
 	var missed int
 	var declined bool
@@ -142,7 +145,7 @@ func watch(ctx context.Context, config *tls.Config, fingerprint string, display 
 					continue
 				}
 				reportedDialFailure = false
-				declined, err = source(ctx, session, display, side, keyboard, func() (bool, error) {
+				declined, err = source(ctx, session, display, side, keyboard, macShortcuts, func() (bool, error) {
 					return platform.ApproveReceiver(keyboard)
 				})
 				if errors.Is(err, errReceiverLost) {

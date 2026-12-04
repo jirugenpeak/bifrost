@@ -40,6 +40,7 @@ type Source struct {
 	connected, active, needsInset bool
 	pressed, suppressRelease      uint8
 	keys                          map[uint16]struct{}
+	shortcuts                     *macShortcuts
 	position, lastLocal, parked   Point
 	sawLocalMove                  bool
 }
@@ -62,6 +63,8 @@ func (s *Source) Connected() bool { return s.connected }
 func (s *Source) EnableKeyboard()       { s.keys = make(map[uint16]struct{}) }
 func (s *Source) KeyboardEnabled() bool { return s.keys != nil }
 
+func (s *Source) EnableMacShortcuts() { s.shortcuts = newMacShortcuts() }
+
 func (s *Source) gestureHeld() bool {
 	return s.pressed != 0 || len(s.keys) != 0
 }
@@ -79,10 +82,20 @@ func (s *Source) Key(scan uint16, down bool) Motion {
 	if !s.active {
 		return Motion{}
 	}
-	if (down || wasDown) && !s.offer(wire.Message{Kind: wire.Key, Scan: scan, Down: down}) {
+	if s.shortcuts != nil && (down || wasDown) {
+		if !s.shortcuts.forward(s, scan, down) {
+			return s.Disconnect()
+		}
+		return Motion{Suppress: true}
+	}
+	if (down || wasDown) && !s.sendKey(scan, down) {
 		return s.Disconnect()
 	}
 	return Motion{Suppress: true}
+}
+
+func (s *Source) sendKey(scan uint16, down bool) bool {
+	return s.offer(wire.Message{Kind: wire.Key, Scan: scan, Down: down})
 }
 
 func scale(position, fromSize, toSize int) int {
@@ -212,6 +225,9 @@ func (s *Source) Button(button int, down bool) Motion {
 	}
 	if !s.active {
 		return Motion{}
+	}
+	if down && s.shortcuts != nil && !s.shortcuts.flushCommands(s) {
+		return s.Disconnect()
 	}
 	if button < 2 && !s.offer(wire.Message{Kind: wire.Button, Button: button, Down: down}) {
 		return s.Disconnect()
