@@ -3,6 +3,7 @@
 #include "mac.h"
 #include "_cgo_export.h"
 #include <Carbon/Carbon.h>
+#include <math.h>
 #include <IOKit/hidsystem/IOLLEvent.h>
 
 static CFMachPortRef port;
@@ -57,7 +58,7 @@ static CGEventRef handle(CGEventTapProxy proxy, CGEventType type, CGEventRef eve
         CGPoint point = CGEventGetLocation(event);
         int dx = (int)CGEventGetIntegerValueField(event, kCGMouseEventDeltaX);
         int dy = (int)CGEventGetIntegerValueField(event, kCGMouseEventDeltaY);
-        suppress = cbHandle(CB_MOVE, (int)point.x, (int)point.y, dx, dy);
+        suppress = cbHandle(CB_MOVE, (int)floor(point.x), (int)floor(point.y), dx, dy);
         break;
     }
     case kCGEventLeftMouseDown: case kCGEventLeftMouseUp:

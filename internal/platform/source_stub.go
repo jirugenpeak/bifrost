@@ -9,16 +9,16 @@ import (
 	"github.com/jirugenpeak/bifrost/internal/handoff"
 )
 
-func SourceDisplay() (handoff.Display, error) {
-	return handoff.Display{}, errors.New("source requires macOS with cgo enabled")
-}
+var errNoSource = errors.New("source requires macOS with cgo enabled")
+
+func sourceMonitors() ([]Monitor, error) { return nil, errNoSource }
+
+func SourceDisplay(string) (Monitor, error) { return Monitor{}, errNoSource }
 
 func ApproveReceiver(bool) (bool, error) {
-	_, err := SourceDisplay()
-	return false, err
+	return false, errNoSource
 }
 
-func RunSource(context.Context, *handoff.Source) error {
-	_, err := SourceDisplay()
-	return err
+func RunSource(context.Context, *handoff.Source, Monitor, handoff.Side) error {
+	return errNoSource
 }

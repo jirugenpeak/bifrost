@@ -46,13 +46,13 @@ func dialReceiver(ctx context.Context, address string, config *tls.Config) (rece
 // source keeps the authenticated session alive while asking for approval.
 // No event tap is installed until approval. The caller may continue watching
 // after a declined or expired invitation.
-func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, keyboard, macShortcuts bool, approve func() (bool, error)) (declined bool, result error) {
+func source(ctx context.Context, receiver receiverSession, display platform.Monitor, side handoff.Side, keyboard, macShortcuts bool, approve func() (bool, error)) (declined bool, result error) {
 	defer receiver.peer.Close()
 	if keyboard && !receiver.keyboard {
 		return false, errors.New("Windows has not enabled keyboard sharing; update Bifrost and start receive --keyboard")
 	}
 	outbox := wire.NewOutbox()
-	controller, err := handoff.NewSource(display, receiver.display, side, outbox.Offer)
+	controller, err := handoff.NewSource(display.Display, receiver.display, side, outbox.Offer)
 	if err != nil {
 		return false, err
 	}
@@ -99,7 +99,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 		fmt.Println("Keyboard sharing is enabled while the pointer is on Windows.")
 	}
 	reportStatus(ctx, "Connected to Windows")
-	nativeErr := platform.RunSource(session, controller)
+	nativeErr := platform.RunSource(session, controller, display, side)
 	stoppedLocally := session.Err() == nil
 	if nativeErr != nil {
 		return false, nativeErr
@@ -111,7 +111,7 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	return false, errReceiverLost
 }
 
-func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side, keyboard, macShortcuts bool) error {
+func watch(ctx context.Context, config *tls.Config, fingerprint string, display platform.Monitor, side handoff.Side, keyboard, macShortcuts bool) error {
 	fmt.Println("Looking for your paired Windows receiver. Ctrl+C stops discovery.")
 	reportStatus(ctx, "Looking for Windows")
 	var missed int

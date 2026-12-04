@@ -12,12 +12,6 @@ func TestInputLayoutOnWindows(t *testing.T) {
 	}
 }
 
-func TestAbsoluteCoordinateEndpoints(t *testing.T) {
-	if normalized(0, 1920) != 0 || normalized(1919, 1920) != 65535 {
-		t.Fatal("primary display endpoints did not map to Win32 absolute coordinates")
-	}
-}
-
 func TestKeyboardRecordUsesScanCodeAndExtendedRelease(t *testing.T) {
 	if unsafe.Sizeof(keyboardInput{}) > unsafe.Sizeof(mouseInput{}) {
 		t.Fatal("keyboard record does not fit in the INPUT union")

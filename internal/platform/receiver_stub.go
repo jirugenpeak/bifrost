@@ -12,6 +12,8 @@ func PrepareReceiver() error {
 	return errors.New("receiver requires Windows")
 }
 
-func ReceiverPointer() (handoff.Display, handoff.Pointer, error) {
+func receiverMonitors() ([]Monitor, error) { return nil, PrepareReceiver() }
+
+func ReceiverPointer(string) (handoff.Display, handoff.Pointer, error) {
 	return handoff.Display{}, nil, PrepareReceiver()
 }

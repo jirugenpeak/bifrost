@@ -2,7 +2,7 @@
 
 Bifrost shares a Mac mouse or trackpad with a Windows laptop on the same local network. Push past a screen edge to control Windows and cross back to control the Mac. Each computer keeps its own desktop.
 
-This is a source-built prototype. It supports one active display per laptop, four placements, pointer movement, left and right click, dragging within a desktop, and vertical scrolling. The Windows desktop sits to the **left** of the Mac by default. Press Escape while controlling Windows to end the session and regain local control.
+This is a source-built prototype. It supports one selected display per laptop, four placements, pointer movement, left and right click, dragging within a desktop, and vertical scrolling. The Windows desktop sits to the **left** of the Mac by default. Press Escape while controlling Windows to end the session and regain local control.
 
 The Mac cursor stays visible at the edge while Windows has control. This keeps cursor visibility independent of the lifetime of the source process.
 
@@ -35,7 +35,7 @@ Windows input injection is limited to apps at the receiver’s integrity level o
 
 ## Probe native input
 
-Run these separately before pairing. Disconnect extra displays. Each probe works without the other laptop.
+Run these separately before pairing. The primary display is used by default. Each probe works without the other laptop.
 
 **Mac.** Open a harmless foreground app, such as a blank TextEdit document. Start the probe, focus that app, push past the left edge, and click. The app should receive no click during remote capture. Use a sufficiently large right swipe to cross back, then try a second crossing and press Escape. The probe reports crossings and left-button releases and stops after 20 seconds, restoring the local cursor.
 
@@ -43,7 +43,7 @@ Run these separately before pairing. Disconnect extra displays. Each probe works
 ./bin/bifrost probe
 ```
 
-**Windows.** Choose a harmless target in a scratch window. Coordinates are pixels from the primary display’s upper-left corner. Enter the target coordinates when prompted, then focus the scratch window during the five-second countdown. The probe moves and clicks once. Ctrl+C in the terminal cancels the countdown.
+**Windows.** Choose a harmless target in a scratch window. Coordinates are pixels from the selected display’s upper-left corner. Use `--display ID` to test another display. Enter the target coordinates when prompted, then focus the scratch window during the five-second countdown. The probe moves and clicks once. Ctrl+C in the terminal cancels the countdown.
 
 ```powershell
 $TargetX = Read-Host "Target x in pixels"
@@ -123,6 +123,29 @@ read -r WINDOWS_IP
 
 `--side` accepts `left`, `right`, `above`, or `below`, relative to the Mac. The cursor crosses after reaching that edge and continuing outward with all buttons up. Escape while on Windows stops the Mac source immediately. To share again, rerun the source command. Ctrl+C in either Bifrost terminal ends that process.
 
+## Use an external display
+
+Bifrost connects one selected display on the Mac to one selected display on Windows. Both use their primary display by default. Run `displays` on each laptop to see the IDs, sizes, and desktop origins. Use the ID printed on each laptop locally.
+
+macOS
+
+```sh
+./bin/bifrost displays
+printf 'Mac display ID: '
+read -r MAC_DISPLAY
+./bin/bifrost controls --display "$MAC_DISPLAY" --side left
+```
+
+Windows
+
+```powershell
+.\bin\bifrost.exe displays
+$Display = Read-Host 'Windows display ID'
+.\bin\bifrost.exe controls --display $Display
+```
+
+Quit existing Bifrost sessions before starting these commands. `--display` also works with `source` and `receive`. `--side` places the selected Windows display relative to the selected Mac display. Use an exposed edge of the Mac display. Parts of an edge that lead to another Mac display keep their normal local behavior. Bifrost maps the crossing to the same relative position on the Windows edge even when the displays have different sizes. If you unplug or rearrange a display, check `displays` and resume or restart with the appropriate ID.
+
 ## Share the keyboard
 
 Keyboard sharing is optional. Build the same current version on both laptops and add `--keyboard` to both commands. Your saved certificates and firewall rules still apply.
@@ -190,6 +213,7 @@ The installer adds a shortcut to your user Startup folder and runs the receiver 
 - [ ] Press Escape on the Mac while controlling Windows. Verify immediate Mac control and that Windows can click again.
 - [ ] Connect again, hold a drag on Windows, and turn off Wi-Fi on either laptop. Verify that Mac control returns and the Windows receiver releases the held button after roughly one second. A release can drop the dragged item at its current position. Reconnect and verify no previous input repeats.
 - [ ] With `controls` on both laptops, check the waiting, connected, and paused states. Pause on either side and verify input returns to the Mac. Resume, then sleep and wake Windows or change its Wi-Fi address to check rediscovery without typing an IP.
+- [ ] Select an external display with a negative desktop origin on either laptop. Cross at three heights, click a harmless Windows target, and cross back. Check that the pointer can still cross a shared seam between two Mac displays locally.
 - [ ] Repeat at Windows display scaling above 100%. Then try the other placements.
 - [ ] With `--keyboard` enabled on both machines, type into Windows Notepad, then try Shift, both Ctrl keys, and the arrow keys. Verify the Mac foreground app receives the supported keys only while the pointer is local. Hold Shift and cut Wi-Fi, then type on the Windows keyboard to check that Shift was released.
 

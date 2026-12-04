@@ -12,6 +12,8 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
+	"time"
 
 	"github.com/jirugenpeak/bifrost/internal/handoff"
 	"github.com/jirugenpeak/bifrost/internal/keymap"
@@ -21,7 +23,8 @@ var currentSource *macSource
 
 type macSource struct {
 	controller *handoff.Source
-	origin     handoff.Point
+	monitor    Monitor
+	layoutOK   bool
 	escapeHeld bool
 }
 
@@ -40,23 +43,32 @@ func ApproveReceiver(keyboard bool) (bool, error) {
 	return answer == 1, nil
 }
 
-func SourceDisplay() (handoff.Display, error) {
+func SourceDisplay(id string) (Monitor, error) {
 	if C.AXIsProcessTrusted() == 0 {
-		return handoff.Display{}, errors.New("grant Bifrost Accessibility access in System Settings, then relaunch it")
+		return Monitor{}, errors.New("grant Bifrost Accessibility access in System Settings, then relaunch it")
 	}
-	screen := C.CGDisplayBounds(C.CGMainDisplayID())
-	return handoff.Display{Width: int(screen.size.width), Height: int(screen.size.height)}, nil
+	monitors, err := sourceMonitors()
+	if err != nil {
+		return Monitor{}, err
+	}
+	return selectMonitor(monitors, id)
 }
 
-func RunSource(ctx context.Context, source *handoff.Source) error {
+func RunSource(ctx context.Context, source *handoff.Source, monitor Monitor, side handoff.Side) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	screen := C.CGDisplayBounds(C.CGMainDisplayID())
-	session := macSource{
-		controller: source,
-		origin:     handoff.Point{X: int(screen.origin.x), Y: int(screen.origin.y)},
+	monitors, err := sourceMonitors()
+	if err != nil {
+		return err
 	}
+	if !slices.Contains(monitors, monitor) {
+		return errors.New("selected Mac display changed; resume sharing after checking bifrost displays")
+	}
+	source.SetEntryFilter(func(point handoff.Point) bool {
+		return monitor.edgeExposed(point, side, monitors)
+	})
+	session := macSource{controller: source, monitor: monitor, layoutOK: true}
 	currentSource = &session
 	defer func() { currentSource = nil }()
 	if C.cb_start(keyboardFlag(source.KeyboardEnabled())) == 0 {
@@ -73,7 +85,16 @@ func RunSource(ctx context.Context, source *handoff.Source) error {
 			}
 		}
 	}
+	nextLayoutCheck := time.Now().Add(250 * time.Millisecond)
 	for ctx.Err() == nil && source.Connected() {
+		if !time.Now().Before(nextLayoutCheck) {
+			current, err := sourceMonitors()
+			if err != nil || !slices.Equal(monitors, current) {
+				session.layoutOK = false
+				return errors.New("Mac display layout changed; resume sharing after checking bifrost displays")
+			}
+			nextLayoutCheck = time.Now().Add(250 * time.Millisecond)
+		}
 		C.cb_tick()
 	}
 	if ctx.Err() == nil && !session.escapeHeld {
@@ -83,8 +104,9 @@ func RunSource(ctx context.Context, source *handoff.Source) error {
 }
 
 func (s *macSource) apply(result handoff.Motion) C.int {
-	if p := result.Warp; p != nil {
-		C.cb_warp(C.int(p.X+s.origin.X), C.int(p.Y+s.origin.Y))
+	if result.Warp != nil && s.layoutOK {
+		p := s.monitor.desktopPoint(*result.Warp)
+		C.cb_warp(C.int(p.X), C.int(p.Y))
 	}
 	if result.Suppress {
 		return 1
@@ -100,7 +122,7 @@ func cbHandle(kind, a, b, c, d C.int) C.int {
 	}
 	switch kind {
 	case C.CB_MOVE:
-		p := handoff.Point{X: int(a) - s.origin.X, Y: int(b) - s.origin.Y}
+		p := handoff.Point{X: int(a) - s.monitor.Origin.X, Y: int(b) - s.monitor.Origin.Y}
 		delta := handoff.Point{X: int(c), Y: int(d)}
 		return s.apply(s.controller.Move(p, delta))
 	case C.CB_BUTTON:

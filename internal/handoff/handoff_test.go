@@ -132,3 +132,33 @@ func TestFullQueueRestoresLocalControl(t *testing.T) {
 		t.Fatalf("failed click did not restore local mode safely: %+v", failedClick)
 	}
 }
+
+func TestSourceCrossesOnlyThroughSelectedExposedEdge(t *testing.T) {
+	var messages []wire.Message
+	source, err := NewSource(Display{101, 101}, Display{151, 201}, Left, func(message wire.Message) bool {
+		messages = append(messages, message)
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.SetEntryFilter(func(point Point) bool { return point.Y >= 50 })
+
+	outward := Point{-4, 0}
+	source.Move(Point{0, 25}, outward)
+	source.Move(Point{0, 25}, outward)
+	source.Move(Point{-1, 75}, outward)
+	source.Move(Point{0, 101}, outward)
+	if motion := source.Move(Point{0, 75}, outward); motion.Suppress || len(messages) != 0 {
+		t.Fatalf("blocked or out-of-bounds move initiated a crossing: %v", messages)
+	}
+
+	motion := source.Move(Point{0, 75}, outward)
+	if !motion.Suppress || len(messages) != 1 || messages[0].Kind != wire.Enter || messages[0].Y != 150 {
+		t.Fatalf("expected entry at 75%% of the Windows height, got %v", messages)
+	}
+	motion = source.Move(Point{0, 75}, Point{5, 0})
+	if motion.Warp == nil || motion.Warp.Y != 75 || source.Active() {
+		t.Fatalf("expected return at the same relative height, got %+v", motion)
+	}
+}

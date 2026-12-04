@@ -28,6 +28,7 @@ const usage = `Usage:
   bifrost receive                     (Windows, advertises over mDNS)
   bifrost source                      (Mac, discovers paired Windows on the left)
   bifrost controls                    (menu bar or tray, keyboard enabled)
+  bifrost displays                    (list local display IDs)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
 
@@ -35,6 +36,7 @@ Peer certificates default to mac-public.pem and win-public.pem next to identity.
 Use receive --listen IP:PORT or source --connect IP:PORT for manual addressing.
 Pass --keyboard to both receive and source to share supported keys.
 Desktop controls enable keyboard sharing by default.
+Pass --display ID to select one local display on either laptop.
 Placement is relative to the Mac. Use --side right, above, or below to change it.`
 
 func main() {
@@ -67,6 +69,8 @@ func run(ctx context.Context, args []string) error {
 		return connect(ctx, args[0], args[1:])
 	case "controls":
 		return controls(ctx, args[1:])
+	case "displays":
+		return listDisplays(args[1:])
 	case "probe":
 		return probe(ctx, args[1:])
 	default:
@@ -118,6 +122,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	peer := flags.String("peer", "", "verified public certificate (defaults to the saved peer)")
 	path := flags.String("identity", "", "path of the local private identity file")
 	keyboard := flags.Bool("keyboard", desktop, "enable keyboard sharing with the paired laptop")
+	displayID := flags.String("display", "primary", "local display ID from bifrost displays")
 	var address, side, interfaceName *string
 	var noDiscovery, macShortcuts *bool
 	if command == "receive" {
@@ -176,9 +181,9 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 		return err
 	}
 	if isReceiver {
-		return receive(ctx, *address, *interfaceName, !*noDiscovery, *keyboard, config)
+		return receive(ctx, *address, *interfaceName, *displayID, !*noDiscovery, *keyboard, config)
 	}
-	display, err := platform.SourceDisplay()
+	display, err := platform.SourceDisplay(*displayID)
 	if err != nil {
 		return err
 	}
@@ -203,8 +208,11 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	return watch(ctx, config, fingerprint, display, placement, *keyboard, *macShortcuts)
 }
 
-func receive(ctx context.Context, address, interfaceName string, advertise, keyboard bool, config *tls.Config) error {
+func receive(ctx context.Context, address, interfaceName, displayID string, advertise, keyboard bool, config *tls.Config) error {
 	if err := platform.PrepareReceiver(); err != nil {
+		return err
+	}
+	if _, _, err := platform.ReceiverPointer(displayID); err != nil {
 		return err
 	}
 	listener, err := tls.Listen("tcp", address, config)
@@ -241,13 +249,13 @@ func receive(ctx context.Context, address, interfaceName string, advertise, keyb
 			}
 			return err
 		}
-		if err := serve(ctx, conn.(*tls.Conn), keyboard); err != nil && ctx.Err() == nil {
+		if err := serve(ctx, conn.(*tls.Conn), displayID, keyboard); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "Session ended:", err)
 		}
 	}
 }
 
-func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
+func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool) (result error) {
 	defer conn.Close()
 	handshake, cancel := context.WithTimeout(ctx, 5*time.Second)
 	err := conn.HandshakeContext(handshake)
@@ -255,7 +263,7 @@ func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
 	if err != nil {
 		return err
 	}
-	display, pointer, err := platform.ReceiverPointer()
+	display, pointer, err := platform.ReceiverPointer(displayID)
 	if err != nil {
 		return err
 	}
@@ -277,8 +285,28 @@ func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
 	return peer.Run(ctx, nil, receiver.Apply)
 }
 
+func listDisplays(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: bifrost displays")
+	}
+	monitors, err := platform.Monitors()
+	if err != nil {
+		return err
+	}
+	for _, monitor := range monitors {
+		primary := ""
+		if monitor.Primary {
+			primary = " (primary)"
+		}
+		fmt.Printf("%s%s  %d×%d  origin (%d, %d)\n", monitor.ID, primary,
+			monitor.Display.Width, monitor.Display.Height, monitor.Origin.X, monitor.Origin.Y)
+	}
+	return nil
+}
+
 func probe(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("probe", flag.ContinueOnError)
+	displayID := flags.String("display", "primary", "local display ID from bifrost displays")
 	x := flags.Int("x", -1, "Windows target x in pixels")
 	y := flags.Int("y", -1, "Windows target y in pixels")
 	if err := flags.Parse(args); err != nil {
@@ -289,21 +317,21 @@ func probe(ctx context.Context, args []string) error {
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return probeMac(ctx)
+		return probeMac(ctx, *displayID)
 	case "windows":
-		return probeWindows(ctx, handoff.Point{X: *x, Y: *y})
+		return probeWindows(ctx, *displayID, handoff.Point{X: *x, Y: *y})
 	default:
 		return errors.New("native probe requires macOS or Windows")
 	}
 }
 
-func probeMac(ctx context.Context) error {
-	display, err := platform.SourceDisplay()
+func probeMac(ctx context.Context, displayID string) error {
+	display, err := platform.SourceDisplay(displayID)
 	if err != nil {
 		return err
 	}
 	entries, clicks := 0, 0
-	controller, err := handoff.NewSource(display, display, handoff.Left, func(message wire.Message) bool {
+	controller, err := handoff.NewSource(display.Display, display.Display, handoff.Left, func(message wire.Message) bool {
 		if message.Kind == wire.Enter {
 			entries++
 		}
@@ -318,21 +346,21 @@ func probeMac(ctx context.Context) error {
 	probe, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	fmt.Println("For 20 seconds: push past the left edge, click once, push right, then try Escape on a second crossing.")
-	err = platform.RunSource(probe, controller)
+	err = platform.RunSource(probe, controller, display, handoff.Left)
 	fmt.Printf("Probe recorded %d entries and %d left-button releases. Local control restored.\n", entries, clicks)
 	return err
 }
 
-func probeWindows(ctx context.Context, point handoff.Point) (result error) {
+func probeWindows(ctx context.Context, displayID string, point handoff.Point) (result error) {
 	if err := platform.PrepareReceiver(); err != nil {
 		return err
 	}
-	display, pointer, err := platform.ReceiverPointer()
+	display, pointer, err := platform.ReceiverPointer(displayID)
 	if err != nil {
 		return err
 	}
 	if point.X < 0 || point.X >= display.Width || point.Y < 0 || point.Y >= display.Height {
-		return fmt.Errorf("choose --x and --y within the %d×%d primary display", display.Width, display.Height)
+		return fmt.Errorf("choose --x and --y within the %d×%d selected display", display.Width, display.Height)
 	}
 	fmt.Printf("Clicking (%d, %d) in five seconds. Focus your test window or press Ctrl+C to cancel.\n", point.X, point.Y)
 	select {

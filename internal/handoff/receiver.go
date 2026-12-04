@@ -102,7 +102,7 @@ func (r *Receiver) applyKey(m wire.Message) error {
 func (r *Receiver) move(m wire.Message) error {
 	point := Point{m.X, m.Y}
 	if !r.Display.contains(point) {
-		return errors.New("pointer position outside primary display")
+		return errors.New("pointer position outside selected display")
 	}
 	return r.Pointer.Move(point)
 }

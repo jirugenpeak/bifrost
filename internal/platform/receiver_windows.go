@@ -3,6 +3,7 @@ package platform
 import (
 	"fmt"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -11,20 +12,18 @@ import (
 )
 
 var (
-	user32           = windows.NewLazySystemDLL("user32.dll")
-	sendInput        = user32.NewProc("SendInput")
-	getSystemMetrics = user32.NewProc("GetSystemMetrics")
-	setDPIContext    = user32.NewProc("SetProcessDpiAwarenessContext")
+	user32        = windows.NewLazySystemDLL("user32.dll")
+	sendInput     = user32.NewProc("SendInput")
+	setCursorPos  = user32.NewProc("SetCursorPos")
+	setDPIContext = user32.NewProc("SetProcessDpiAwarenessContext")
 )
 
 const (
-	move      = 0x0001
 	leftDown  = 0x0002
 	leftUp    = 0x0004
 	rightDown = 0x0008
 	rightUp   = 0x0010
 	wheel     = 0x0800
-	absolute  = 0x8000
 
 	inputKeyboard = 1
 	keyExtended   = 0x0001
@@ -51,9 +50,13 @@ type input struct {
 	mouse mouseInput
 }
 
-type winPointer struct{ display handoff.Display }
+type winPointer struct{ windowsMonitor }
 
-func PrepareReceiver() error {
+var prepareDPI = sync.OnceValue(prepareReceiver)
+
+func PrepareReceiver() error { return prepareDPI() }
+
+func prepareReceiver() error {
 	const perMonitorAwareV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 	if err := setDPIContext.Find(); err != nil {
 		return fmt.Errorf("Windows 10 or later with Per-Monitor V2 support is required: %w", err)
@@ -65,43 +68,64 @@ func PrepareReceiver() error {
 	return nil
 }
 
-func ReceiverPointer() (handoff.Display, handoff.Pointer, error) {
-	width, _, _ := getSystemMetrics.Call(0)  // SM_CXSCREEN
-	height, _, _ := getSystemMetrics.Call(1) // SM_CYSCREEN
-	display := handoff.Display{Width: int(width), Height: int(height)}
-	if !display.Valid() {
-		return display, nil, fmt.Errorf("invalid primary display dimensions")
+func ReceiverPointer(id string) (handoff.Display, handoff.Pointer, error) {
+	monitors, err := windowsMonitors()
+	if err != nil {
+		return handoff.Display{}, nil, err
 	}
-	return display, winPointer{display}, nil
+	for _, monitor := range monitors {
+		if monitor.matches(id) {
+			return monitor.Display, winPointer{monitor}, nil
+		}
+	}
+	return handoff.Display{}, nil, fmt.Errorf("display %q is unavailable; run bifrost displays to list active displays", id)
 }
 
-func normalized(position, size int) int32 {
-	return int32((int64(position)*65535 + int64(size-1)/2) / int64(size-1))
+func (p winPointer) checkDisplay() error {
+	if current, ok := readMonitor(p.handle); !ok || current != p.Monitor {
+		return fmt.Errorf("Windows display %q changed; select an active display and reconnect", p.ID)
+	}
+	return nil
 }
 
 func (p winPointer) Move(point handoff.Point) error {
-	return inject(mouseInput{
-		x:     normalized(point.X, p.display.Width),
-		y:     normalized(point.Y, p.display.Height),
-		flags: move | absolute,
-	})
+	if err := p.checkDisplay(); err != nil {
+		return err
+	}
+	target := p.desktopPoint(point)
+	ok, _, err := setCursorPos.Call(uintptr(int32(target.X)), uintptr(int32(target.Y)))
+	if ok == 0 {
+		return fmt.Errorf("move cursor: %w", err)
+	}
+	return nil
 }
 
 func (p winPointer) Button(button int, down bool) error {
 	flags := [2][2]uint32{{leftUp, leftDown}, {rightUp, rightDown}}
 	state := 0
 	if down {
+		if err := p.checkDisplay(); err != nil {
+			return err
+		}
 		state = 1
 	}
 	return inject(mouseInput{flags: flags[button][state]})
 }
 
 func (p winPointer) Scroll(steps int) error {
+	if err := p.checkDisplay(); err != nil {
+		return err
+	}
 	const wheelDelta = 120
 	return inject(mouseInput{flags: wheel, data: uint32(int32(steps * wheelDelta))})
 }
 
 func (p winPointer) Key(scan uint16, down bool) error {
+	if down {
+		if err := p.checkDisplay(); err != nil {
+			return err
+		}
+	}
 	record := input{kind: inputKeyboard}
 	// The union starts at mouse. Write KEYBDINPUT into that aligned storage.
 	*(*keyboardInput)(unsafe.Pointer(&record.mouse)) = keyboardEvent(scan, down)
