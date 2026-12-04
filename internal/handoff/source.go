@@ -3,7 +3,7 @@ package handoff
 import (
 	"fmt"
 
-	"github.com/jirugenpeak/cursorbridge/internal/wire"
+	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
 type Side string

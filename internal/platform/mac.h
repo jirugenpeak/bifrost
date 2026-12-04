@@ -1,5 +1,5 @@
-#ifndef CURSORBRIDGE_MAC_H
-#define CURSORBRIDGE_MAC_H
+#ifndef BIFROST_MAC_H
+#define BIFROST_MAC_H
 
 #include <ApplicationServices/ApplicationServices.h>
 

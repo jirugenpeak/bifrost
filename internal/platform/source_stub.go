@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/jirugenpeak/cursorbridge/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/handoff"
 )
 
 func SourceDisplay() (handoff.Display, error) {

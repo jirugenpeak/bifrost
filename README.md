@@ -1,6 +1,6 @@
-# CursorBridge
+# Bifrost
 
-CursorBridge shares a Mac mouse or trackpad with a Windows laptop on the same local network. Push past a screen edge to control Windows and cross back to control the Mac. Each computer keeps its own desktop.
+Bifrost shares a Mac mouse or trackpad with a Windows laptop on the same local network. Push past a screen edge to control Windows and cross back to control the Mac. Each computer keeps its own desktop.
 
 This is a source-built v0.1 prototype. It supports one active display per laptop, four placements, pointer movement, left and right click, dragging within a desktop, and vertical scrolling. Press Escape while controlling Windows to end the session and regain local control.
 
@@ -16,20 +16,20 @@ macOS Terminal
 xcode-select -p
 # If the command above reports the tools are missing, run xcode-select --install.
 mkdir -p bin
-CGO_ENABLED=1 go build -o bin/cursorbridge ./cmd/cursorbridge
+CGO_ENABLED=1 go build -o bin/bifrost ./cmd/bifrost
 ```
 
 Windows PowerShell
 
 ```powershell
 New-Item -ItemType Directory -Force bin | Out-Null
-go build -o bin/cursorbridge.exe ./cmd/cursorbridge
+go build -o bin/bifrost.exe ./cmd/bifrost
 ```
 
 ## Permissions
 
-- **macOS.** In **System Settings → Privacy & Security → Accessibility**, grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Restart CursorBridge after changing permissions. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
-- **Windows.** Start the receiver from your signed-in desktop. If Windows Firewall blocks it, allow CursorBridge inbound TCP on port 47474 for the **Private** network profile and limit the rule to the local subnet. Use the Mac and Windows on a trusted Wi-Fi network that permits traffic between clients. Keep the receiver on the local network.
+- **macOS.** In **System Settings → Privacy & Security → Accessibility**, grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Restart Bifrost after changing permissions. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
+- **Windows.** Start the receiver from your signed-in desktop. If Windows Firewall blocks it, allow Bifrost inbound TCP on port 47474 for the **Private** network profile and limit the rule to the local subnet. Use the Mac and Windows on a trusted Wi-Fi network that permits traffic between clients. Keep the receiver on the local network.
 
 Windows input injection is limited to apps at the receiver’s integrity level or lower. Test with a regular app such as Notepad. Administrator prompts, the lock screen, and simultaneous use of the Windows mouse are outside this prototype’s scope. [Windows input restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 
@@ -40,7 +40,7 @@ Run these separately before pairing. Disconnect extra displays. Each probe works
 **Mac.** Open a harmless foreground app, such as a blank TextEdit document. Start the probe, focus that app, push past the right edge, and click. The app should receive no click during remote capture. Use a sufficiently large left swipe to cross back, then try a second crossing and press Escape. The probe reports crossings and left-button releases and stops after 20 seconds, restoring the local cursor.
 
 ```sh
-./bin/cursorbridge probe
+./bin/bifrost probe
 ```
 
 **Windows.** Choose a harmless target in a scratch window. Coordinates are pixels from the primary display’s upper-left corner. Enter the target coordinates when prompted, then focus the scratch window during the five-second countdown. The probe moves and clicks once. Ctrl+C in the terminal cancels the countdown.
@@ -48,7 +48,7 @@ Run these separately before pairing. Disconnect extra displays. Each probe works
 ```powershell
 $TargetX = Read-Host "Target x in pixels"
 $TargetY = Read-Host "Target y in pixels"
-.\bin\cursorbridge.exe probe --x $TargetX --y $TargetY
+.\bin\bifrost.exe probe --x $TargetX --y $TargetY
 ```
 
 ## Pair and connect
@@ -58,17 +58,17 @@ Export a public certificate on each laptop. The identity file, which contains th
 macOS
 
 ```sh
-PAIR="$HOME/Library/Application Support/CursorBridge"
+PAIR="$HOME/Library/Application Support/Bifrost"
 mkdir -p "$PAIR"
-./bin/cursorbridge identity --out "$PAIR/mac-public.pem"
+./bin/bifrost identity --out "$PAIR/mac-public.pem"
 ```
 
 Windows
 
 ```powershell
-$Pair = Join-Path $env:APPDATA CursorBridge
+$Pair = Join-Path $env:APPDATA Bifrost
 New-Item -ItemType Directory -Force $Pair | Out-Null
-.\bin\cursorbridge.exe identity --out (Join-Path $Pair win-public.pem)
+.\bin\bifrost.exe identity --out (Join-Path $Pair win-public.pem)
 ```
 
 Copy `mac-public.pem` to the Windows configuration directory and `win-public.pem` to the Mac configuration directory. Compare the printed SHA-256 fingerprint of each imported certificate with the fingerprint shown when you generated it on the other laptop. Keep `identity.pem` private. The trust settings are the public certificate files passed with `--peer`.
@@ -76,13 +76,13 @@ Copy `mac-public.pem` to the Windows configuration directory and `win-public.pem
 macOS
 
 ```sh
-./bin/cursorbridge fingerprint "$PAIR/win-public.pem"
+./bin/bifrost fingerprint "$PAIR/win-public.pem"
 ```
 
 Windows
 
 ```powershell
-.\bin\cursorbridge.exe fingerprint (Join-Path $Pair mac-public.pem)
+.\bin\bifrost.exe fingerprint (Join-Path $Pair mac-public.pem)
 ```
 
 Find the Windows **Wi-Fi IPv4 Address** with `ipconfig`. Start the receiver first in PowerShell.
@@ -90,7 +90,7 @@ Find the Windows **Wi-Fi IPv4 Address** with `ipconfig`. Start the receiver firs
 ```powershell
 ipconfig
 $WindowsIP = Read-Host "Windows Wi-Fi IPv4 address"
-.\bin\cursorbridge.exe receive --listen "${WindowsIP}:47474" --peer (Join-Path $Pair mac-public.pem)
+.\bin\bifrost.exe receive --listen "${WindowsIP}:47474" --peer (Join-Path $Pair mac-public.pem)
 ```
 
 Then start the source in macOS Terminal using the same Windows IPv4 address.
@@ -98,10 +98,10 @@ Then start the source in macOS Terminal using the same Windows IPv4 address.
 ```sh
 printf 'Windows Wi-Fi IPv4 address: '
 read -r WINDOWS_IP
-./bin/cursorbridge source --connect "$WINDOWS_IP:47474" --peer "$PAIR/win-public.pem" --side right
+./bin/bifrost source --connect "$WINDOWS_IP:47474" --peer "$PAIR/win-public.pem" --side right
 ```
 
-`--side` accepts `right`, `left`, `above`, or `below`, relative to the Mac. The cursor crosses after reaching that edge and continuing outward with all buttons up. Escape while on Windows stops the Mac source immediately. To share again, rerun the source command. Ctrl+C in either CursorBridge terminal ends that process.
+`--side` accepts `right`, `left`, `above`, or `below`, relative to the Mac. The cursor crosses after reaching that edge and continuing outward with all buttons up. Escape while on Windows stops the Mac source immediately. To share again, rerun the source command. Ctrl+C in either Bifrost terminal ends that process.
 
 ## Manual two-laptop checklist
 

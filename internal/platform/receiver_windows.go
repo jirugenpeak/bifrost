@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/jirugenpeak/cursorbridge/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/handoff"
 )
 
 var (

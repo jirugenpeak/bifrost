@@ -13,7 +13,7 @@ import (
 	"errors"
 	"runtime"
 
-	"github.com/jirugenpeak/cursorbridge/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/handoff"
 )
 
 var currentSource *macSource
@@ -26,7 +26,7 @@ type macSource struct {
 
 func SourceDisplay() (handoff.Display, error) {
 	if C.AXIsProcessTrusted() == 0 {
-		return handoff.Display{}, errors.New("grant CursorBridge Accessibility access in System Settings, then relaunch it")
+		return handoff.Display{}, errors.New("grant Bifrost Accessibility access in System Settings, then relaunch it")
 	}
 	screen := C.CGDisplayBounds(C.CGMainDisplayID())
 	return handoff.Display{Width: int(screen.size.width), Height: int(screen.size.height)}, nil

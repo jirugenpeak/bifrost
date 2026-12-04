@@ -12,19 +12,19 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/jirugenpeak/cursorbridge/internal/handoff"
-	"github.com/jirugenpeak/cursorbridge/internal/pairing"
-	"github.com/jirugenpeak/cursorbridge/internal/platform"
-	"github.com/jirugenpeak/cursorbridge/internal/wire"
+	"github.com/jirugenpeak/bifrost/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/pairing"
+	"github.com/jirugenpeak/bifrost/internal/platform"
+	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
 const usage = `Usage:
-  cursorbridge identity --out PUBLIC.pem
-  cursorbridge fingerprint PUBLIC.pem
-  cursorbridge receive --listen WINDOWS_IP:47474 --peer MAC.pem
-  cursorbridge source --connect WINDOWS_IP:47474 --peer WINDOWS.pem --side right
-  cursorbridge probe                      (macOS)
-  cursorbridge probe --x PIXEL --y PIXEL  (Windows)
+  bifrost identity --out PUBLIC.pem
+  bifrost fingerprint PUBLIC.pem
+  bifrost receive --listen WINDOWS_IP:47474 --peer MAC.pem
+  bifrost source --connect WINDOWS_IP:47474 --peer WINDOWS.pem --side right
+  bifrost probe                      (macOS)
+  bifrost probe --x PIXEL --y PIXEL  (Windows)
 
 The identity, receive, and source commands accept --identity PATH.
 Placement is relative to the Mac: left, right, above, or below.`
@@ -33,7 +33,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "CursorBridge:", err)
+		fmt.Fprintln(os.Stderr, "Bifrost:", err)
 		os.Exit(1)
 	}
 }
@@ -48,7 +48,7 @@ func run(ctx context.Context, args []string) error {
 		return identity(args[1:])
 	case "fingerprint":
 		if len(args) != 2 {
-			return errors.New("usage: cursorbridge fingerprint PUBLIC.pem")
+			return errors.New("usage: bifrost fingerprint PUBLIC.pem")
 		}
 		cert, err := os.ReadFile(args[1])
 		if err != nil {
@@ -60,7 +60,7 @@ func run(ctx context.Context, args []string) error {
 	case "probe":
 		return probe(ctx, args[1:])
 	default:
-		return fmt.Errorf("unknown command %q; run cursorbridge --help", args[0])
+		return fmt.Errorf("unknown command %q; run bifrost --help", args[0])
 	}
 }
 
@@ -80,7 +80,7 @@ func identity(args []string) error {
 		return err
 	}
 	if *output == "" || flags.NArg() != 0 {
-		return errors.New("usage: cursorbridge identity --out PUBLIC.pem")
+		return errors.New("usage: bifrost identity --out PUBLIC.pem")
 	}
 	if *path == "" {
 		defaultPath, err := pairing.DefaultIdentity()
@@ -114,7 +114,7 @@ func connect(ctx context.Context, command string, args []string) error {
 		return err
 	}
 	if *address == "" || *peer == "" || flags.NArg() != 0 {
-		return fmt.Errorf("address and --peer are required; see cursorbridge --help")
+		return fmt.Errorf("address and --peer are required; see bifrost --help")
 	}
 	host, port, err := net.SplitHostPort(*address)
 	if err != nil || host == "" || port == "" {

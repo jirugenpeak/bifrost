@@ -17,14 +17,14 @@ import (
 	"time"
 )
 
-const identityName = "cursorbridge"
+const identityName = "bifrost"
 
 func DefaultIdentity() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "CursorBridge", "identity.pem"), nil
+	return filepath.Join(dir, "Bifrost", "identity.pem"), nil
 }
 
 func EnsureIdentity(path string) ([]byte, error) {

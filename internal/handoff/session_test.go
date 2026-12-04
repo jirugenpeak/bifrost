@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jirugenpeak/cursorbridge/internal/wire"
+	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
 func TestConnectionClosesDuringDrag(t *testing.T) {

@@ -1,4 +1,4 @@
-module github.com/jirugenpeak/cursorbridge
+module github.com/jirugenpeak/bifrost
 
 go 1.27.0
 
