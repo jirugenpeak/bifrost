@@ -135,7 +135,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	} else {
 		address = flags.String("connect", "", "optional Windows IP address and port")
 		side = flags.String("side", "left", "placement of Windows relative to Mac")
-		macShortcuts = flags.Bool("mac-shortcuts", desktop, "map Command+C/V/X/L to Windows Ctrl+C/V/X/L")
+		macShortcuts = flags.Bool("mac-shortcuts", desktop, "map Command+A/C/V/X/L to Windows Ctrl+A/C/V/X/L")
 	}
 	var clipboard bool
 	if desktop {
