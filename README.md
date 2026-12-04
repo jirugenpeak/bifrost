@@ -206,6 +206,22 @@ Windows
 
 The installer adds a shortcut to your user Startup folder and runs the receiver in the background at your next sign-in. It uses the same executable as your existing firewall rule. Logs are in `%LOCALAPPDATA%\Bifrost\Logs`. To disable startup, open `shell:startup`, remove the **Bifrost** shortcut, and use **Quit Bifrost**.
 
+## Send clipboard text
+
+Start the desktop controls with clipboard sharing enabled on both laptops.
+
+```sh
+./bin/bifrost controls --clipboard
+```
+
+```powershell
+.\bin\bifrost.exe controls --clipboard
+```
+
+After the Mac approves the connection, copy text on either laptop and choose **Send Clipboard** from that laptop’s Bifrost menu. Paste on the other laptop. This replaces the destination clipboard with the text you sent. It sends up to 32 KiB of UTF-8 text per action. Clipboard data marked sensitive by the copying app is skipped. Images and files stay on the device where you copied them.
+
+Each transfer goes over the existing authenticated connection. Bifrost only reads the clipboard when you select **Send Clipboard**, and keeps no clipboard history. If either laptop omits `--clipboard` or runs an older build, the menu action stays disabled and input sharing remains available.
+
 ## Manual two-laptop checklist
 
 - [ ] Put Windows on the left. Start both commands without an IP, approve the macOS prompt, and cross at about 25%, 50%, and 75% of the Mac screen height. Check the entry height on Windows and the relative height on return.
@@ -216,6 +232,7 @@ The installer adds a shortcut to your user Startup folder and runs the receiver 
 - [ ] Select an external display with a negative desktop origin on either laptop. Cross at three heights, click a harmless Windows target, and cross back. Check that the pointer can still cross a shared seam between two Mac displays locally.
 - [ ] Repeat at Windows display scaling above 100%. Then try the other placements.
 - [ ] With `--keyboard` enabled on both machines, type into Windows Notepad, then try Shift, both Ctrl keys, and the arrow keys. Verify the Mac foreground app receives the supported keys only while the pointer is local. Hold Shift and cut Wi-Fi, then type on the Windows keyboard to check that Shift was released.
+- [ ] Enable clipboard sharing on both laptops. Send a short Unicode sample in each direction and paste it in a scratch document. Copy another line without selecting **Send Clipboard** and verify the other laptop’s clipboard stays as it was.
 
 ## Development
 

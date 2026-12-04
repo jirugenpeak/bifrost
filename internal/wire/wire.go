@@ -2,30 +2,37 @@ package wire
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"time"
+	"unicode/utf8"
 )
 
 const (
-	Version   = 1
-	heartbeat = 200 * time.Millisecond
-	timeout   = time.Second
+	Version           = 1
+	MaxClipboardBytes = 32 * 1024
+	heartbeat         = 200 * time.Millisecond
+	timeout           = time.Second
 )
 
 type Kind string
 
 const (
-	Hello  Kind = "hello"
-	Beat   Kind = "heartbeat"
-	Enter  Kind = "enter"
-	Move   Kind = "move"
-	Button Kind = "button"
-	Key    Kind = "key"
-	Wheel  Kind = "wheel"
-	Leave  Kind = "leave"
+	Hello          Kind = "hello"
+	Beat           Kind = "heartbeat"
+	Enter          Kind = "enter"
+	Move           Kind = "move"
+	Button         Kind = "button"
+	Key            Kind = "key"
+	Wheel          Kind = "wheel"
+	Leave          Kind = "leave"
+	ClipboardReady Kind = "clipboard-ready"
+	ClipboardText  Kind = "clipboard-text"
 )
 
 // Coordinates are zero-based pixels on the Windows primary display.
@@ -42,6 +49,9 @@ type Message struct {
 	// Hello advertises keyboard support. Enter opts in for that crossing.
 	Keyboard bool   `json:"keyboard,omitempty"`
 	Scan     uint16 `json:"scan,omitempty"`
+	// Hello advertises clipboard support. ClipboardReady confirms the Mac opted in.
+	Clipboard bool   `json:"clipboard,omitempty"`
+	Text      []byte `json:"text,omitempty"`
 }
 
 type Peer struct {
@@ -51,7 +61,20 @@ type Peer struct {
 }
 
 func NewPeer(conn net.Conn) *Peer {
-	return &Peer{Conn: conn, reader: bufio.NewReaderSize(conn, 4096), writer: json.NewEncoder(conn)}
+	return &Peer{Conn: conn, reader: bufio.NewReaderSize(conn, base64.StdEncoding.EncodedLen(MaxClipboardBytes)+4096), writer: json.NewEncoder(conn)}
+}
+
+func ValidateClipboardText(text []byte) error {
+	switch {
+	case len(text) == 0:
+		return errors.New("clipboard has no plain text")
+	case len(text) > MaxClipboardBytes:
+		return errors.New("clipboard text exceeds 32 KiB")
+	case !utf8.Valid(text) || bytes.IndexByte(text, 0) >= 0:
+		return errors.New("unsupported clipboard text encoding")
+	default:
+		return nil
+	}
 }
 
 func (p *Peer) Receive() (Message, error) {
