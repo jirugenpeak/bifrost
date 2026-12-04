@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
 
 	"github.com/jirugenpeak/bifrost/internal/discovery"
@@ -26,17 +27,18 @@ const usage = `Usage:
   bifrost fingerprint PUBLIC.pem
   bifrost receive                     (Windows, advertises over mDNS)
   bifrost source                      (Mac, discovers paired Windows on the left)
-  bifrost controls                    (menu bar or tray, starts paused)
+  bifrost controls                    (menu bar or tray, keyboard enabled)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
 
 Peer certificates default to mac-public.pem and win-public.pem next to identity.pem.
 Use receive --listen IP:PORT or source --connect IP:PORT for manual addressing.
 Pass --keyboard to both receive and source to share supported keys.
+Desktop controls enable keyboard sharing by default.
 Placement is relative to the Mac. Use --side right, above, or below to change it.`
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "Bifrost:", err)
@@ -108,14 +110,14 @@ func identity(args []string) error {
 }
 
 func connect(ctx context.Context, command string, args []string) error {
-	return connectWithFlags(ctx, command, command, args)
+	return connectWithFlags(ctx, command, command, args, false)
 }
 
-func connectWithFlags(ctx context.Context, command, name string, args []string) error {
+func connectWithFlags(ctx context.Context, command, name string, args []string, desktop bool) error {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	peer := flags.String("peer", "", "verified public certificate (defaults to the saved peer)")
 	path := flags.String("identity", "", "path of the local private identity file")
-	keyboard := flags.Bool("keyboard", false, "enable keyboard sharing with the paired laptop")
+	keyboard := flags.Bool("keyboard", desktop, "enable keyboard sharing with the paired laptop")
 	var address, side, interfaceName *string
 	var noDiscovery, macShortcuts *bool
 	if command == "receive" {
@@ -125,7 +127,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	} else {
 		address = flags.String("connect", "", "optional Windows IP address and port")
 		side = flags.String("side", "left", "placement of Windows relative to Mac")
-		macShortcuts = flags.Bool("mac-shortcuts", false, "map Command+C/V/X to Windows Ctrl+C/V/X")
+		macShortcuts = flags.Bool("mac-shortcuts", desktop, "map Command+C/V/X to Windows Ctrl+C/V/X")
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -135,6 +137,18 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	}
 	if flags.NArg() != 0 {
 		return errors.New("unexpected arguments; see bifrost --help")
+	}
+	if macShortcuts != nil && !*keyboard {
+		explicitShortcuts := false
+		flags.Visit(func(option *flag.Flag) {
+			if option.Name == "mac-shortcuts" {
+				explicitShortcuts = true
+			}
+		})
+		if explicitShortcuts && *macShortcuts {
+			return errors.New("--mac-shortcuts requires --keyboard")
+		}
+		*macShortcuts = false
 	}
 	if *address != "" {
 		host, port, err := net.SplitHostPort(*address)
@@ -163,9 +177,6 @@ func connectWithFlags(ctx context.Context, command, name string, args []string) 
 	}
 	if isReceiver {
 		return receive(ctx, *address, *interfaceName, !*noDiscovery, *keyboard, config)
-	}
-	if *macShortcuts && !*keyboard {
-		return errors.New("--mac-shortcuts requires --keyboard")
 	}
 	display, err := platform.SourceDisplay()
 	if err != nil {

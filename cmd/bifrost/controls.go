@@ -27,7 +27,23 @@ func runControls(
 	stopping := false
 	updates := make(chan string)
 
-	render("Paused", true, false)
+	start := func() {
+		session, stop := context.WithCancel(ctx)
+		cancel = stop
+		done := make(chan error, 1)
+		finished = done
+		session = context.WithValue(session, statusObserverKey{}, func(status string) {
+			select {
+			case updates <- status:
+			case <-session.Done():
+			}
+		})
+		render("Starting", false, true)
+		go func() {
+			done <- runSession(session)
+		}()
+	}
+	start()
 	for {
 		select {
 		case <-ctx.Done():
@@ -46,20 +62,7 @@ func runControls(
 			if cancel != nil {
 				continue
 			}
-			session, stop := context.WithCancel(ctx)
-			cancel = stop
-			done := make(chan error, 1)
-			finished = done
-			session = context.WithValue(session, statusObserverKey{}, func(status string) {
-				select {
-				case updates <- status:
-				case <-session.Done():
-				}
-			})
-			render("Starting", false, true)
-			go func() {
-				done <- runSession(session)
-			}()
+			start()
 		case <-pause:
 			if cancel != nil && !stopping {
 				stopping = true
@@ -77,7 +80,7 @@ func runControls(
 			status := "Paused"
 			if err != nil && !stopping && ctx.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Bifrost:", err)
-				status = "Stopped (see terminal)"
+				status = "Stopped (check log)"
 			}
 			stopping = false
 			render(status, true, false)

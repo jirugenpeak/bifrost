@@ -22,16 +22,16 @@ func controls(ctx context.Context, args []string) error {
 		role = "source"
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		return connectWithFlags(ctx, role, "bifrost controls", args)
+		return connectWithFlags(ctx, role, "bifrost controls", args, true)
 	}
 	systray.Run(func() {
 		systray.SetTemplateIcon(menuIcon, trayIcon)
-		status := systray.AddMenuItem("Paused", "")
+		status := systray.AddMenuItem("Starting", "")
 		status.Disable()
 		systray.AddSeparator()
 		resume := systray.AddMenuItem("Resume", "Start discovery or listening")
 		pause := systray.AddMenuItem("Pause", "End sharing until you resume")
-		pause.Disable()
+		resume.Disable()
 		quit := systray.AddMenuItem("Quit Bifrost", "")
 		// onReady must return so the native event loop can display the menu.
 		go func() {
@@ -43,7 +43,7 @@ func controls(ctx context.Context, args []string) error {
 					setMenuEnabled(pause, canPause)
 				},
 				func(session context.Context) error {
-					return connectWithFlags(session, role, "bifrost controls", args)
+					return connectWithFlags(session, role, "bifrost controls", args, true)
 				})
 			systray.Quit()
 		}()
