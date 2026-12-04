@@ -136,7 +136,7 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	}
 	var clipboard bool
 	if desktop {
-		flags.BoolVar(&clipboard, "clipboard", false, "enable manual plain-text clipboard sharing with the paired laptop")
+		flags.BoolVar(&clipboard, "clipboard", false, "automatically sync copied plain text with the paired laptop")
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -285,17 +285,17 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 	defer func() { result = errors.Join(result, receiver.Release()) }()
 	peer := wire.NewPeer(conn)
 	clipboard := clipboardOptedIn(ctx)
-	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard, Clipboard: clipboard}); err != nil {
+	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard, ClipboardSync: clipboard}); err != nil {
 		return err
 	}
 	fmt.Println("Paired Mac connected")
 	reportStatus(ctx, "Connected to Mac")
 	session, stop := context.WithCancel(ctx)
-	var clipboardReady bool
-	unbind := func() {}
+	var clipboardState *clipboardSync
+	stopClipboard := func() {}
 	defer func() {
 		stop()
-		unbind()
+		stopClipboard()
 	}()
 	var outbox *wire.Outbox
 	if clipboard {
@@ -304,14 +304,14 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 	return peer.Run(session, outbox, func(message wire.Message) error {
 		switch message.Kind {
 		case wire.ClipboardReady:
-			if !clipboard || clipboardReady {
+			if !clipboard || clipboardState != nil {
 				return errors.New("unexpected clipboard opt-in")
 			}
-			clipboardReady = true
-			unbind = bindClipboard(session, outbox)
+			clipboardState = newClipboardSync(systemClipboard, outbox.Offer, false)
+			stopClipboard = clipboardState.watch(session)
 			return nil
 		case wire.ClipboardText:
-			return receiveClipboard(session, clipboardReady, message.Text)
+			return clipboardState.receive(session, message)
 		default:
 			return receiver.Apply(message)
 		}

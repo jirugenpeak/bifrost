@@ -11,76 +11,120 @@ import (
 	"github.com/jirugenpeak/bifrost/internal/wire"
 )
 
-type clipboardMenuKey struct{}
 type clipboardOptInKey struct{}
+type clipboardStatusKey struct{}
+
+const maxClipboardRevision = 1<<53 - 1
 
 func clipboardOptedIn(ctx context.Context) bool {
 	enabled, _ := ctx.Value(clipboardOptInKey{}).(bool)
 	return enabled
 }
 
-type clipboardMenu struct {
-	mu      sync.Mutex
-	send    func() error
-	setLive func(bool)
+type clipboardAccess struct {
+	sequence func() uint64
+	read     func(context.Context) ([]byte, error)
+	write    func(context.Context, []byte) error
 }
 
-func (m *clipboardMenu) sendCurrent() error {
-	m.mu.Lock()
-	send := m.send
-	m.mu.Unlock()
-	if send == nil {
-		return errors.New("clipboard sharing is unavailable")
-	}
-	return send()
+type clipboardSync struct {
+	mu       sync.Mutex
+	local    clipboardAccess
+	offer    func(wire.Message) bool
+	isMac    bool
+	seen     uint64
+	revision uint64
+	fromMac  bool
 }
 
-func bindClipboard(ctx context.Context, outbox *wire.Outbox) func() {
-	menu, _ := ctx.Value(clipboardMenuKey{}).(*clipboardMenu)
-	if menu == nil {
-		return func() {}
-	}
+func newClipboardSync(local clipboardAccess, offer func(wire.Message) bool, isMac bool) *clipboardSync {
+	return &clipboardSync{local: local, offer: offer, isMac: isMac, seen: local.sequence()}
+}
 
-	menu.mu.Lock()
-	menu.send = func() error {
-		read, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-		defer cancel()
-		text, err := readClipboardText(read)
-		if err != nil {
-			return err
+func (c *clipboardSync) watch(ctx context.Context) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	report, _ := ctx.Value(clipboardStatusKey{}).(func(bool))
+	go func() {
+		defer close(done)
+		if report != nil {
+			report(true)
+			defer report(false)
 		}
-		if err := wire.ValidateClipboardText(text); err != nil {
-			return err
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				c.mu.Lock()
+				c.capture(ctx)
+				c.mu.Unlock()
+			}
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if !outbox.Offer(wire.Message{Kind: wire.ClipboardText, Text: text}) {
-			return errors.New("clipboard send queue is full")
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// capture runs with mu held. Compare generations around the read so the format
+// and privacy checks cannot be applied to text from a different copy.
+func (c *clipboardSync) capture(ctx context.Context) {
+	sequence := c.local.sequence()
+	if ctx.Err() != nil || sequence == c.seen {
+		return
+	}
+	read, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	text, err := c.local.read(read)
+	if err != nil || ctx.Err() != nil || sequence != c.local.sequence() {
+		return
+	}
+	if wire.ValidateClipboardText(text) != nil || c.revision == maxClipboardRevision {
+		c.seen = sequence
+		return
+	}
+	revision := c.revision + 1
+	if c.offer(wire.Message{Kind: wire.ClipboardText, Text: text, ClipboardRevision: revision}) {
+		c.seen, c.revision, c.fromMac = sequence, revision, c.isMac
+	}
+}
+
+func (c *clipboardSync) receive(ctx context.Context, message wire.Message) error {
+	if c == nil {
+		return errors.New("received clipboard text before sync was enabled")
+	}
+	if err := wire.ValidateClipboardText(message.Text); err != nil {
+		return err
+	}
+	revision := message.ClipboardRevision
+	if revision == 0 || revision > maxClipboardRevision {
+		return errors.New("invalid clipboard revision")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// Include a copy the user made just before the update arrived. If both
+	// laptops copy at the same revision, the Mac's copy wins on both devices.
+	c.capture(ctx)
+	if ctx.Err() != nil {
+		return nil
+	}
+	peerIsMac := !c.isMac
+	if revision < c.revision || (revision == c.revision && (!peerIsMac || c.fromMac)) {
+		return nil
+	}
+	write, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if err := c.local.write(write, message.Text); err != nil {
+		if ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "Bifrost clipboard:", err)
 		}
 		return nil
 	}
-	menu.setLive(true)
-	menu.mu.Unlock()
-	return func() {
-		menu.mu.Lock()
-		defer menu.mu.Unlock()
-		menu.send = nil
-		menu.setLive(false)
-	}
-}
-
-func receiveClipboard(ctx context.Context, enabled bool, text []byte) error {
-	if !enabled {
-		return errors.New("received clipboard text before sharing was enabled")
-	}
-	if err := wire.ValidateClipboardText(text); err != nil {
-		return err
-	}
-	write, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-	defer cancel()
-	if err := writeClipboardText(write, text); err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "Bifrost clipboard:", err)
-	}
+	c.revision, c.fromMac = revision, peerIsMac
 	return nil
 }

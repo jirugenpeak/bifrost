@@ -7,7 +7,8 @@ import (
 	"errors"
 )
 
-var errNoClipboard = errors.New("clipboard sharing requires the macOS or Windows desktop controls")
-
-func readClipboardText(context.Context) ([]byte, error) { return nil, errNoClipboard }
-func writeClipboardText(context.Context, []byte) error  { return errNoClipboard }
+var systemClipboard = clipboardAccess{
+	sequence: func() uint64 { return 0 },
+	read:     func(context.Context) ([]byte, error) { return nil, nil },
+	write:    func(context.Context, []byte) error { return errors.New("clipboard sync requires desktop controls") },
+}

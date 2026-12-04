@@ -10,4 +10,4 @@
 - [ ] Select an external display with a negative desktop origin on either laptop. Cross at three heights, click a harmless Windows target, and cross back. Check that the pointer can still cross a shared seam between two Mac displays locally.
 - [ ] Repeat at Windows display scaling above 100%. Then try the other placements.
 - [ ] With `--keyboard` enabled on both machines, type into Windows Notepad, then try Shift, both Ctrl keys, and the arrow keys. Verify the Mac foreground app receives the supported keys only while the pointer is local. Hold Shift and cut Wi-Fi, then type on the Windows keyboard to check that Shift was released.
-- [ ] Enable clipboard sharing on both laptops. Send a short Unicode sample in each direction and paste it in a scratch document. Copy another line without selecting **Send Clipboard** and verify the other laptop’s clipboard stays as it was.
+- [ ] Enable clipboard sync on both laptops. Check that neither clipboard is replaced on connection. Copy and paste a short Unicode sample in each direction. Pause Bifrost and verify the next copy stays local.

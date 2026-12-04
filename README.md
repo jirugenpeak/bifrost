@@ -9,7 +9,7 @@ Put the computers side by side, then push your Mac cursor past the edge of its s
 - **Pointer and keyboard handoff.** Connect the left, right, top, or bottom edge. Press **Esc** on the Mac to end a session immediately.
 - **Local discovery.** Once paired, the laptops find each other on the LAN. Use the Mac menu bar and Windows tray to see connection status or pause sharing.
 - **External displays.** Choose one screen on each computer. Bifrost keeps the crossing at the same relative position, even when the screen sizes differ.
-- **Optional text clipboard transfer.** Send copied plain text to the other computer from the Bifrost menu.
+- **Optional clipboard sync.** Copy plain text on either computer and paste on the other.
 - **Start at sign-in.** Install a per-user login item on either computer if you want Bifrost available in the background.
 
 Bifrost currently builds from source. First-time pairing uses a one-time exchange of public certificates. Display selection uses the command line.
@@ -60,7 +60,9 @@ Keyboard sharing is on in desktop controls. Command+C/V/X map to their Ctrl equi
 
 ## Clipboard
 
-Launch the desktop controls with `--clipboard` on both laptops. After connecting, copy text on either computer, choose **Send Clipboard** from the Bifrost menu, and paste on the other computer. This replaces the destination clipboard with the text you sent. Bifrost transfers up to 32 KiB per action and skips clipboard data marked sensitive by the copying app. Clipboard transfers use the paired connection, and Bifrost keeps no clipboard history.
+Launch the desktop controls with `--clipboard` on both laptops. Once you see **Clipboard Sync On** in the Bifrost menu, copy plain text on either computer and paste it on the other. A new copy replaces the other laptop’s clipboard shortly afterward.
+
+Sync starts with your next copy after connecting and stops when you pause or disconnect. Bifrost syncs up to 32 KiB of UTF-8 text and skips data marked sensitive by the copying app. It uses the authenticated connection and keeps no clipboard history. Allow pasteboard access if macOS asks for it. Use a build with automatic clipboard support on both laptops.
 
 ## Setup and troubleshooting
 
