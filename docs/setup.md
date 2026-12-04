@@ -19,13 +19,13 @@ Windows input injection is limited to apps at the receiver’s integrity level o
 
 ## Windows firewall setup
 
-After building or unpacking Bifrost, open PowerShell **as Administrator** in the Bifrost folder and run:
+In the Windows app, choose **Settings → Set Up Windows Firewall** and approve the administrator prompt. For a command-line setup, open PowerShell **as Administrator** in the Bifrost folder and run:
 
 ```powershell
 .\scripts\install-windows-firewall.ps1 -Discovery
 ```
 
-Approve the rules when prompted. The installer allows inbound TCP 47474 for `bin\bifrost.exe` from the local subnet on **Private** networks. `-Discovery` adds UDP 5353 with the same scope for automatic discovery. Omit it for direct connections. Add `-WhatIf` to preview the rules.
+Approve the rules when prompted. The installer allows inbound TCP 47474 for the packaged `Bifrost.exe` or the source-built `bin\bifrost.exe` from the local subnet on **Private** networks. `-Discovery` adds UDP 5353 with the same scope for automatic discovery. Omit it for direct connections. Add `-WhatIf` to preview the rules.
 
 The rules still apply when the Mac gets a new IP on the same subnet. Bifrost authenticates the paired Mac by certificate. If you move the executable, rerun the script from its new folder. To remove the rules managed by the script, run:
 

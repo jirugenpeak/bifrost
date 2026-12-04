@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 )
 
 const usage = `Usage:
+  bifrost app                         (setup window and desktop controls)
   bifrost identity --out PUBLIC.pem
   bifrost fingerprint PUBLIC.pem
   bifrost receive                     (Windows, advertises over mDNS)
@@ -40,13 +42,36 @@ Desktop controls enable keyboard sharing by default.
 Pass --display ID to select one local display on either laptop.
 Placement is relative to the Mac. Use --side right, above, or below to change it.`
 
+var defaultCommand string
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Args[1:]); err != nil {
+	args := os.Args[1:]
+	if len(args) == 0 && defaultCommand != "" {
+		args = []string{defaultCommand}
+		if file, err := openDesktopLog(); err == nil {
+			defer file.Close()
+			os.Stderr = file
+			log.SetOutput(file)
+		}
+	}
+	if err := run(ctx, args); err != nil {
 		fmt.Fprintln(os.Stderr, "Bifrost:", err)
 		os.Exit(1)
 	}
+}
+
+func openDesktopLog() (*os.File, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(cache, "Bifrost", "Logs")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(filepath.Join(dir, "desktop.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 }
 
 func run(ctx context.Context, args []string) error {
@@ -70,6 +95,8 @@ func run(ctx context.Context, args []string) error {
 		return connect(ctx, args[0], args[1:])
 	case "controls":
 		return controls(ctx, args[1:])
+	case "app":
+		return desktopApp(ctx, args[1:])
 	case "pair":
 		return pairCommand(ctx, args[1:])
 	case "displays":

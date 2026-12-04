@@ -17,26 +17,14 @@ Open the latest successful `main` run in [GitHub Actions](https://github.com/jir
 
 ### 1. Set up permissions
 
-- **Windows.** Open PowerShell as Administrator in the Bifrost folder and run `.\scripts\install-windows-firewall.ps1 -Discovery`. This one-time setup allows Bifrost on the local subnet of trusted **Private** networks and continues to work when your Mac’s IP changes. [Windows firewall setup](docs/setup.md#windows-firewall-setup)
-- **Mac.** In **System Settings → Privacy & Security**, grant `bin/bifrost` access under **Accessibility** or **Device Control and Data Access**, depending on your macOS version. [Permissions guide](docs/setup.md#permissions)
+- **Windows.** Open **Bifrost.exe** from the extracted folder and choose **Settings → Set Up Windows Firewall**. Approve the one-time rules for the local subnet on trusted **Private** networks. [Windows firewall setup](docs/setup.md#windows-firewall-setup)
+- **Mac.** Open **Bifrost.app** from the extracted folder. In **System Settings → Privacy & Security**, grant Bifrost access under **Accessibility** or **Device Control and Data Access**, depending on your macOS version. [Permissions guide](docs/setup.md#permissions)
 
 ### 2. Start Bifrost and pair
 
-Run these commands from the Bifrost folder on each computer. Use regular PowerShell on Windows.
+The setup window opens paused. If this is your first time, choose **Pair a Computer** on Windows first, then on the Mac. Compare the entire code and approve on both computers if it matches. [Pairing guide](docs/setup.md#pair-the-two-computers)
 
-**Windows PowerShell**
-
-```powershell
-.\bin\bifrost.exe controls
-```
-
-**Mac Terminal**
-
-```sh
-./bin/bifrost controls
-```
-
-Select **Pair a Computer** in the Windows tray first, then in the Mac menu bar. On Windows, the tray icon may be under **Show hidden icons**. Compare the entire code and approve on both computers if it matches. Choose **Resume** on Windows, then on the Mac if sharing is paused. [Pairing guide](docs/setup.md#pair-the-two-computers)
+Choose **Start Sharing** on Windows, then on the Mac. The setup window closes and Bifrost stays in the tray or menu bar. Choose **Open Bifrost** there to see the status or change settings. On Windows, the icon may be under **Show hidden icons**. Use **Hide** to dismiss the setup window or **Quit Bifrost** to exit.
 
 ### 3. Share input
 
@@ -46,7 +34,7 @@ Keyboard sharing is enabled in desktop controls. While you’re on Windows, **Co
 
 ## Clipboard and displays
 
-- **Clipboard.** Start both copies of Bifrost with `controls --clipboard`. When the menus show **Clipboard Sync On**, copy plain text on either computer and paste it on the other. Sync starts with the next copy after connecting. It stops when sharing is paused or disconnected, skips content marked sensitive, and keeps no clipboard history. Allow pasteboard access if macOS asks.
+- **Clipboard.** Enable **Clipboard sync** in **Settings** on both computers before starting sharing. When the menus show **Clipboard Sync On**, copy plain text on either computer and paste it on the other. Sync starts with the next copy after connecting. It stops when sharing is paused or disconnected, skips content marked sensitive, and keeps no clipboard history. Allow pasteboard access if macOS asks.
 - **Displays.** Open **Arrange Displays** from the connected Mac’s Bifrost menu. Drag Windows beside the selected Mac display and use **Edge alignment** to set the crossing segment. Save, then pause and resume Bifrost to apply the arrangement. [External display setup](docs/setup.md#use-an-external-display)
 
 ## Build from source
@@ -72,6 +60,8 @@ go build -o bin/bifrost.exe ./cmd/bifrost
 ```
 
 ## Setup and development
+
+After building from source, run `.\bin\bifrost.exe app` on Windows or `./bin/bifrost app` on the Mac to open the setup window.
 
 - [Start Bifrost at sign-in](docs/setup.md#start-bifrost-when-you-sign-in)
 - [Troubleshoot LAN discovery](docs/setup.md#when-discovery-cant-find-windows) or [connect by IP](docs/setup.md#connect-by-ip-when-discovery-is-unavailable)

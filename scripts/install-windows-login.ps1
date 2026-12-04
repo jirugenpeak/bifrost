@@ -1,7 +1,10 @@
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path $PSScriptRoot -Parent
-$exe = Join-Path $repo 'bin\bifrost.exe'
+$exe = Join-Path $repo 'Bifrost.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    $exe = Join-Path $repo 'bin\bifrost.exe'
+}
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw 'Build bin\bifrost.exe before installing the startup shortcut.'
 }

@@ -22,6 +22,10 @@ var menuIcon []byte
 var trayIcon []byte
 
 func controls(ctx context.Context, args []string) error {
+	return runDesktop(ctx, args, nil)
+}
+
+func runDesktop(ctx context.Context, args []string, setup *desktopSetup) error {
 	role := "receive"
 	if runtime.GOOS == "darwin" {
 		role = "source"
@@ -44,20 +48,32 @@ func controls(ctx context.Context, args []string) error {
 		resume.Disable()
 		clipboardStatus := systray.AddMenuItem("Clipboard Sync Off", "")
 		clipboardStatus.Disable()
+		resumeEvents, pauseEvents := (<-chan struct{})(resume.ClickedCh), (<-chan struct{})(pause.ClickedCh)
+		var setupPair, setupArrange <-chan struct{}
+		if setup != nil {
+			item := systray.AddMenuItem("Open Bifrost", "Open the setup window")
+			go setup.run(ctx, item.ClickedCh)
+			resumeEvents = desktopEvents(ctx, resumeEvents, setup.resume)
+			pauseEvents = desktopEvents(ctx, pauseEvents, setup.pause)
+			setupPair, setupArrange = setup.pair, setup.arrange
+		}
 		var reportArrangement func(*arrangementSession)
 		if role == "source" {
-			reportArrangement = addArrangementMenu(ctx)
+			reportArrangement = addArrangementMenu(ctx, setupArrange)
 		}
-		addPairingMenu(ctx, role == "receive")
+		addPairingMenu(ctx, role == "receive", setupPair, setup)
 		quit := systray.AddMenuItem("Quit Bifrost", "")
 		// onReady must return so the native event loop can display the menu.
 		go func() {
-			runControls(ctx, resume.ClickedCh, pause.ClickedCh, quit.ClickedCh,
+			runControls(ctx, resumeEvents, pauseEvents, quit.ClickedCh, setup == nil,
 				func(state string, canResume, canPause bool) {
 					status.SetTitle(state)
 					systray.SetTooltip("Bifrost: " + state)
 					setMenuEnabled(resume, canResume)
 					setMenuEnabled(pause, canPause)
+					if setup != nil {
+						setup.report(state, canResume, canPause)
+					}
 				},
 				func(session context.Context) error {
 					session = context.WithValue(session, clipboardStatusKey{}, func(live bool) {
@@ -68,9 +84,18 @@ func controls(ctx context.Context, args []string) error {
 						clipboardStatus.SetTitle(title)
 					})
 					if reportArrangement != nil {
-						session = context.WithValue(session, arrangementReporterKey{}, reportArrangement)
+						session = context.WithValue(session, arrangementReporterKey{}, func(arrangement *arrangementSession) {
+							reportArrangement(arrangement)
+							if setup != nil {
+								setup.arrangementAvailable(arrangement != nil)
+							}
+						})
 					}
-					return connectWithFlags(session, role, "bifrost controls", args, true)
+					sessionArgs := args
+					if setup != nil {
+						sessionArgs = setup.arguments(args)
+					}
+					return connectWithFlags(session, role, "bifrost controls", sessionArgs, true)
 				})
 			systray.Quit()
 		}()
@@ -86,17 +111,18 @@ func setMenuEnabled(item *systray.MenuItem, enabled bool) {
 	}
 }
 
-func addArrangementMenu(ctx context.Context) func(*arrangementSession) {
+func addArrangementMenu(ctx context.Context, extra <-chan struct{}) func(*arrangementSession) {
 	item := systray.AddMenuItem("Arrange Displays", "Choose how the pointer crosses between displays")
 	item.Disable()
 	var current atomic.Pointer[arrangementSession]
+	clicks := desktopEvents(ctx, item.ClickedCh, extra)
 	go func() {
 		var closePreview context.CancelFunc
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-item.ClickedCh:
+			case <-clicks:
 				session := current.Load()
 				if session == nil {
 					continue
@@ -121,21 +147,28 @@ func addArrangementMenu(ctx context.Context) func(*arrangementSession) {
 	}
 }
 
-func addPairingMenu(ctx context.Context, windows bool) {
+func addPairingMenu(ctx context.Context, windows bool, extra <-chan struct{}, setup *desktopSetup) {
 	item := systray.AddMenuItem("Pair a Computer", "Approve a new Bifrost pairing on both computers")
+	clicks := desktopEvents(ctx, item.ClickedCh, extra)
 	go func() {
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-item.ClickedCh:
+			case <-clicks:
 				item.Disable()
 				err := pairComputer(ctx, windows, "", item.SetTitle)
 				if err != nil {
 					fmt.Fprintln(os.Stderr, "Bifrost pairing:", err)
 					item.SetTitle("Pair a Computer (check log)")
+					if setup != nil {
+						setup.notice("Pairing failed: " + err.Error())
+					}
 				} else {
 					item.SetTitle("Paired. Choose Resume")
+					if setup != nil {
+						setup.notice("Paired. Choose Start Sharing if Bifrost is paused.")
+					}
 				}
 				item.Enable()
 			}
