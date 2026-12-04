@@ -40,6 +40,8 @@ go build -o bin/bifrost.exe ./cmd/bifrost
 
 ### 2. Grant access and pair
 
+On Windows, run the [one-time firewall installer](docs/setup.md#windows-firewall-setup) to allow Bifrost on trusted Private networks. Include `-Discovery` to allow automatic discovery.
+
 On the Mac, grant Bifrost access in **System Settings → Privacy & Security → Accessibility** or **Device Control and Data Access**, depending on your macOS version. Start the desktop controls below, then choose **Pair a Computer** on Windows and on the Mac. Compare the full code before approving on both. See the [pairing guide](docs/setup.md#pair-the-two-computers) for the steps and the direct connection fallback. The guide also explains [Windows Firewall and Mac permissions](docs/setup.md#permissions).
 
 ### 3. Start sharing

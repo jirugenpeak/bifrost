@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Go build failed.' }
     Copy-Item -Path README.md, LICENSE -Destination $bundle
     Copy-Item -Recurse -Path docs -Destination $bundle
-    Copy-Item 'scripts\install-windows-login.ps1' (Join-Path $bundle 'scripts')
+    Copy-Item 'scripts\install-windows-login.ps1', 'scripts\install-windows-firewall.ps1' (Join-Path $bundle 'scripts')
 
     if ($Mode -eq 'Release') {
         & $SignTool sign /sha1 $env:BIFROST_WINDOWS_SIGN_THUMBPRINT /fd SHA256 /tr $env:BIFROST_TIMESTAMP_URL /td SHA256 $exe

@@ -13,9 +13,26 @@ See the [README](../README.md) for an overview and build commands. Run the comma
 ## Permissions
 
 - **macOS.** In **System Settings → Privacy & Security → Device Control and Data Access** (**Accessibility** on earlier macOS versions), grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Quit and reopen Terminal after changing its permission. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
-- **Windows.** Run the receiver in your signed-in desktop session. Use a trusted Wi-Fi network that permits traffic between clients. If Windows Firewall blocks Bifrost, allow the executable inbound TCP on port 47474 on the **Private** profile and limit the rule to the Mac’s address or a trusted local subnet. Discovery uses UDP 5353 on that network and may need its own Private-profile rule. The commands leave Windows Firewall settings in your control.
+- **Windows.** Run the receiver in your signed-in desktop session. Use a trusted Wi-Fi network that permits traffic between clients. Use the [one-time firewall setup](#windows-firewall-setup) to allow the receiver on trusted Private networks.
 
 Windows input injection is limited to apps at the receiver’s integrity level or lower. Test with a regular app such as Notepad. Administrator prompts, the lock screen, and simultaneous use of the Windows mouse are outside this prototype’s scope. [Windows input restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
+## Windows firewall setup
+
+After building or unpacking Bifrost, open PowerShell **as Administrator** in the Bifrost folder and run:
+
+```powershell
+.\scripts\install-windows-firewall.ps1 -Discovery
+```
+
+Approve the rules when prompted. The installer allows inbound TCP 47474 for `bin\bifrost.exe` from the local subnet on **Private** networks. `-Discovery` adds UDP 5353 with the same scope for automatic discovery. Omit it for direct connections. Add `-WhatIf` to preview the rules.
+
+The rules still apply when the Mac gets a new IP on the same subnet. Bifrost authenticates the paired Mac by certificate. If you move the executable, rerun the script from its new folder. To remove the rules managed by the script, run:
+
+```powershell
+Remove-NetFirewallRule -Name 'Bifrost-TCP-47474-Private-LAN'
+Remove-NetFirewallRule -Name 'Bifrost-mDNS-Private-LAN' # If installed
+```
 
 ## Pair the two computers
 
