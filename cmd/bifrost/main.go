@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"flag"
@@ -9,9 +10,11 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"time"
 
+	"github.com/jirugenpeak/bifrost/internal/discovery"
 	"github.com/jirugenpeak/bifrost/internal/handoff"
 	"github.com/jirugenpeak/bifrost/internal/pairing"
 	"github.com/jirugenpeak/bifrost/internal/platform"
@@ -21,13 +24,14 @@ import (
 const usage = `Usage:
   bifrost identity --out PUBLIC.pem
   bifrost fingerprint PUBLIC.pem
-  bifrost receive --listen WINDOWS_IP:47474 --peer MAC.pem
-  bifrost source --connect WINDOWS_IP:47474 --peer WINDOWS.pem --side right
+  bifrost receive                     (Windows, advertises over mDNS)
+  bifrost source                      (Mac, discovers paired Windows on the left)
   bifrost probe                      (macOS)
   bifrost probe --x PIXEL --y PIXEL  (Windows)
 
-The identity, receive, and source commands accept --identity PATH.
-Placement is relative to the Mac: left, right, above, or below.`
+Peer certificates default to mac-public.pem and win-public.pem next to identity.pem.
+Use receive --listen IP:PORT or source --connect IP:PORT for manual addressing.
+Placement is relative to the Mac. Use --side right, above, or below to change it.`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -101,24 +105,29 @@ func identity(args []string) error {
 
 func connect(ctx context.Context, command string, args []string) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	peer := flags.String("peer", "", "verified public certificate from the other laptop")
+	peer := flags.String("peer", "", "verified public certificate (defaults to the saved peer)")
 	path := flags.String("identity", "", "path of the local private identity file")
-	var address, side *string
+	var address, side, interfaceName *string
+	var noDiscovery *bool
 	if command == "receive" {
-		address = flags.String("listen", "", "local Windows IP address and port")
+		address = flags.String("listen", "0.0.0.0:47474", "local Windows IP address and port")
+		interfaceName = flags.String("interface", "", "network adapter to advertise on (prefers Wi-Fi)")
+		noDiscovery = flags.Bool("no-discovery", false, "disable mDNS advertising")
 	} else {
-		address = flags.String("connect", "", "Windows IP address and port")
-		side = flags.String("side", "right", "placement of Windows relative to Mac")
+		address = flags.String("connect", "", "optional Windows IP address and port")
+		side = flags.String("side", "left", "placement of Windows relative to Mac")
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *address == "" || *peer == "" || flags.NArg() != 0 {
-		return fmt.Errorf("address and --peer are required; see bifrost --help")
+	if flags.NArg() != 0 {
+		return errors.New("unexpected arguments; see bifrost --help")
 	}
-	host, port, err := net.SplitHostPort(*address)
-	if err != nil || host == "" || port == "" {
-		return errors.New("provide an explicit address and port")
+	if *address != "" {
+		host, port, err := net.SplitHostPort(*address)
+		if err != nil || host == "" || port == "" {
+			return errors.New("provide a valid address and port")
+		}
 	}
 	if *path == "" {
 		defaultPath, err := pairing.DefaultIdentity()
@@ -127,66 +136,46 @@ func connect(ctx context.Context, command string, args []string) error {
 		}
 		*path = defaultPath
 	}
-	config, err := pairing.TLSConfig(*path, *peer, command == "receive")
+	isReceiver := command == "receive"
+	if *peer == "" {
+		name := "win-public.pem"
+		if isReceiver {
+			name = "mac-public.pem"
+		}
+		*peer = filepath.Join(filepath.Dir(*path), name)
+	}
+	config, err := pairing.TLSConfig(*path, *peer, isReceiver)
 	if err != nil {
 		return err
 	}
-	if command == "receive" {
-		return receive(ctx, *address, config)
+	if isReceiver {
+		return receive(ctx, *address, *interfaceName, !*noDiscovery, config)
 	}
-	return source(ctx, *address, config, handoff.Side(*side))
-}
-
-func source(ctx context.Context, address string, config *tls.Config, side handoff.Side) error {
 	display, err := platform.SourceDisplay()
 	if err != nil {
 		return err
 	}
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: config}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+	placement := handoff.Side(*side)
+	if *address != "" {
+		session, err := dialReceiver(ctx, *address, config)
+		if err != nil {
+			return err
+		}
+		_, err = source(ctx, session, display, placement, nil)
+		return err
+	}
+	public, err := os.ReadFile(*peer)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-	peer := wire.NewPeer(conn)
-	hello, err := peer.Receive()
-	if err != nil {
-		return fmt.Errorf("receiver greeting: %w", err)
-	}
-	if hello.Kind != wire.Hello || hello.Version != wire.Version {
-		return errors.New("unexpected receiver protocol version")
-	}
-	outbox := wire.NewOutbox()
-	remoteDisplay := handoff.Display{Width: hello.Width, Height: hello.Height}
-	controller, err := handoff.NewSource(display, remoteDisplay, side, outbox.Offer)
+	fingerprint, err := pairing.Fingerprint(public)
 	if err != nil {
 		return err
 	}
-	session, stop := context.WithCancel(ctx)
-	defer stop()
-	done := make(chan error, 1)
-	go func() {
-		defer stop()
-		done <- peer.Run(session, outbox, func(message wire.Message) error {
-			return fmt.Errorf("unexpected receiver message %q", message.Kind)
-		})
-	}()
-	fmt.Printf("Paired receiver on the %s. Escape or Ctrl+C stops sharing and returns to Mac.\n", side)
-	nativeErr := platform.RunSource(session, controller)
-	stoppedLocally := session.Err() == nil
-	stop()
-	streamErr := <-done
-	if nativeErr != nil {
-		return nativeErr
-	}
-	if stoppedLocally || ctx.Err() != nil {
-		fmt.Println("Sharing stopped. Local control restored.")
-		return nil
-	}
-	return fmt.Errorf("connection ended; local control restored: %w", streamErr)
+	return watch(ctx, config, fingerprint, display, placement)
 }
 
-func receive(ctx context.Context, address string, config *tls.Config) error {
+func receive(ctx context.Context, address, interfaceName string, advertise bool, config *tls.Config) error {
 	if err := platform.PrepareReceiver(); err != nil {
 		return err
 	}
@@ -195,9 +184,17 @@ func receive(ctx context.Context, address string, config *tls.Config) error {
 		return err
 	}
 	defer listener.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stop()
 	fmt.Println("Waiting for the paired Mac at", listener.Addr())
+	if advertise {
+		fingerprint := fmt.Sprintf("%x", sha256.Sum256(config.Certificates[0].Certificate[0]))
+		go discovery.Publish(ctx, listener.Addr().(*net.TCPAddr), interfaceName, fingerprint, func(err error) {
+			fmt.Fprintln(os.Stderr, "Discovery:", err)
+		})
+	}
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -260,7 +257,7 @@ func probeMac(ctx context.Context) error {
 		return err
 	}
 	entries, clicks := 0, 0
-	controller, err := handoff.NewSource(display, display, handoff.Right, func(message wire.Message) bool {
+	controller, err := handoff.NewSource(display, display, handoff.Left, func(message wire.Message) bool {
 		if message.Kind == wire.Enter {
 			entries++
 		}
@@ -274,7 +271,7 @@ func probeMac(ctx context.Context) error {
 	}
 	probe, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	fmt.Println("For 20 seconds: push past the right edge, click once, push left, then try Escape on a second crossing.")
+	fmt.Println("For 20 seconds: push past the left edge, click once, push right, then try Escape on a second crossing.")
 	err = platform.RunSource(probe, controller)
 	fmt.Printf("Probe recorded %d entries and %d left-button releases. Local control restored.\n", entries, clicks)
 	return err

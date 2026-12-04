@@ -2,7 +2,7 @@
 
 Bifrost shares a Mac mouse or trackpad with a Windows laptop on the same local network. Push past a screen edge to control Windows and cross back to control the Mac. Each computer keeps its own desktop.
 
-This is a source-built v0.1 prototype. It supports one active display per laptop, four placements, pointer movement, left and right click, dragging within a desktop, and vertical scrolling. Press Escape while controlling Windows to end the session and regain local control.
+This is a source-built prototype. It supports one active display per laptop, four placements, pointer movement, left and right click, dragging within a desktop, and vertical scrolling. The Windows desktop sits to the **left** of the Mac by default. Press Escape while controlling Windows to end the session and regain local control.
 
 The Mac cursor stays visible at the edge while Windows has control. This keeps cursor visibility independent of the lifetime of the source process.
 
@@ -28,8 +28,8 @@ go build -o bin/bifrost.exe ./cmd/bifrost
 
 ## Permissions
 
-- **macOS.** In **System Settings → Privacy & Security → Accessibility**, grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Restart Bifrost after changing permissions. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
-- **Windows.** Start the receiver from your signed-in desktop. If Windows Firewall blocks it, allow Bifrost inbound TCP on port 47474 for the **Private** network profile and limit the rule to the local subnet. Use the Mac and Windows on a trusted Wi-Fi network that permits traffic between clients. Keep the receiver on the local network.
+- **macOS.** In **System Settings → Privacy & Security → Device Control and Data Access** (**Accessibility** on earlier macOS versions), grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Quit and reopen Terminal after changing its permission. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
+- **Windows.** Start the receiver from a visible PowerShell window on your signed-in desktop. Use a trusted Wi-Fi network that permits traffic between clients. If Windows Firewall blocks Bifrost, allow the executable inbound TCP on port 47474 on the **Private** profile and limit the rule to the Mac’s address or a trusted local subnet. Discovery uses UDP 5353 on that network and may need its own Private-profile rule. The commands leave Windows Firewall settings in your control.
 
 Windows input injection is limited to apps at the receiver’s integrity level or lower. Test with a regular app such as Notepad. Administrator prompts, the lock screen, and simultaneous use of the Windows mouse are outside this prototype’s scope. [Windows input restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 
@@ -37,7 +37,7 @@ Windows input injection is limited to apps at the receiver’s integrity level o
 
 Run these separately before pairing. Disconnect extra displays. Each probe works without the other laptop.
 
-**Mac.** Open a harmless foreground app, such as a blank TextEdit document. Start the probe, focus that app, push past the right edge, and click. The app should receive no click during remote capture. Use a sufficiently large left swipe to cross back, then try a second crossing and press Escape. The probe reports crossings and left-button releases and stops after 20 seconds, restoring the local cursor.
+**Mac.** Open a harmless foreground app, such as a blank TextEdit document. Start the probe, focus that app, push past the left edge, and click. The app should receive no click during remote capture. Use a sufficiently large right swipe to cross back, then try a second crossing and press Escape. The probe reports crossings and left-button releases and stops after 20 seconds, restoring the local cursor.
 
 ```sh
 ./bin/bifrost probe
@@ -85,12 +85,32 @@ Windows
 .\bin\bifrost.exe fingerprint (Join-Path $Pair mac-public.pem)
 ```
 
-Find the Windows **Wi-Fi IPv4 Address** with `ipconfig`. Start the receiver first in PowerShell.
+### Find the paired receiver automatically
+
+Start Windows in PowerShell.
+
+```powershell
+.\bin\bifrost.exe receive
+```
+
+Start the Mac source in Terminal.
+
+```sh
+./bin/bifrost source
+```
+
+Keep both commands running. Windows advertises its current address with **mDNS** and the Mac looks for the saved pairing. After the receiver authenticates, macOS asks whether to share the pointer. Choose **Share Pointer** and push past the Mac’s left edge. If you choose **Not Now**, discovery keeps waiting and asks again after the receiver disappears and returns. Both commands can be started before the laptops join the same network. They run in the foreground and stay available while the terminals remain open.
+
+By default, the receiver uses the Windows adapter named **Wi-Fi** for discovery, or the single eligible IPv4 interface. If Windows reports multiple interfaces, pass the desired adapter name with `receive --interface "Wi-Fi 2"`. Existing pairing files work without copying them again. The listener refreshes its advertised IP after a network change.
+
+### Connect by IP when discovery is unavailable
+
+Some hotspots or networks block multicast discovery. Find the Windows **Wi-Fi IPv4 Address** with `ipconfig` and use the direct connection. Start the receiver first in PowerShell.
 
 ```powershell
 ipconfig
 $WindowsIP = Read-Host "Windows Wi-Fi IPv4 address"
-.\bin\bifrost.exe receive --listen "${WindowsIP}:47474" --peer (Join-Path $Pair mac-public.pem)
+.\bin\bifrost.exe receive --listen "${WindowsIP}:47474" --no-discovery
 ```
 
 Then start the source in macOS Terminal using the same Windows IPv4 address.
@@ -98,14 +118,14 @@ Then start the source in macOS Terminal using the same Windows IPv4 address.
 ```sh
 printf 'Windows Wi-Fi IPv4 address: '
 read -r WINDOWS_IP
-./bin/bifrost source --connect "$WINDOWS_IP:47474" --peer "$PAIR/win-public.pem" --side right
+./bin/bifrost source --connect "$WINDOWS_IP:47474"
 ```
 
-`--side` accepts `right`, `left`, `above`, or `below`, relative to the Mac. The cursor crosses after reaching that edge and continuing outward with all buttons up. Escape while on Windows stops the Mac source immediately. To share again, rerun the source command. Ctrl+C in either Bifrost terminal ends that process.
+`--side` accepts `left`, `right`, `above`, or `below`, relative to the Mac. The cursor crosses after reaching that edge and continuing outward with all buttons up. Escape while on Windows stops the Mac source immediately. To share again, rerun the source command. Ctrl+C in either Bifrost terminal ends that process.
 
 ## Manual two-laptop checklist
 
-- [ ] Put Windows on the right. Cross at about 25%, 50%, and 75% of the Mac screen height. Check the entry height on Windows and the relative height on return.
+- [ ] Put Windows on the left. Start both commands without an IP, approve the macOS prompt, and cross at about 25%, 50%, and 75% of the Mac screen height. Check the entry height on Windows and the relative height on return.
 - [ ] Click a harmless target on Windows once. Verify the Mac app gets no click. Try a right-click, vertical scroll, and a drag within Windows.
 - [ ] Press Escape on the Mac while controlling Windows. Verify immediate Mac control and that Windows can click again.
 - [ ] Connect again, hold a drag on Windows, and turn off Wi-Fi on either laptop. Verify that Mac control returns and the Windows receiver releases the held button after roughly one second. A release can drop the dragged item at its current position. Reconnect and verify no previous input repeats.

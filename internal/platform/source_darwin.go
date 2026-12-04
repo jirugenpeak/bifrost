@@ -24,6 +24,14 @@ type macSource struct {
 	escapeHeld bool
 }
 
+func ApproveReceiver() (bool, error) {
+	answer := C.cb_approve_receiver()
+	if answer < 0 {
+		return false, errors.New("could not show the macOS sharing prompt; use --connect for a manual session")
+	}
+	return answer == 1, nil
+}
+
 func SourceDisplay() (handoff.Display, error) {
 	if C.AXIsProcessTrusted() == 0 {
 		return handoff.Display{}, errors.New("grant Bifrost Accessibility access in System Settings, then relaunch it")

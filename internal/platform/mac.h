@@ -8,5 +8,6 @@ int cb_start(void);
 void cb_tick(void);
 void cb_stop(void);
 void cb_warp(int x, int y);
+int cb_approve_receiver(void);
 
 #endif

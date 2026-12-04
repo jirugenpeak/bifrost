@@ -1,0 +1,154 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"time"
+
+	"github.com/jirugenpeak/bifrost/internal/discovery"
+	"github.com/jirugenpeak/bifrost/internal/handoff"
+	"github.com/jirugenpeak/bifrost/internal/platform"
+	"github.com/jirugenpeak/bifrost/internal/wire"
+)
+
+type receiverSession struct {
+	peer    *wire.Peer
+	display handoff.Display
+}
+
+var errReceiverLost = errors.New("Windows receiver disconnected")
+
+func dialReceiver(ctx context.Context, address string, config *tls.Config) (receiverSession, error) {
+	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: config}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return receiverSession{}, err
+	}
+	peer := wire.NewPeer(conn)
+	hello, err := peer.Receive()
+	if err != nil {
+		peer.Close()
+		return receiverSession{}, fmt.Errorf("receiver greeting: %w", err)
+	}
+	display := handoff.Display{Width: hello.Width, Height: hello.Height}
+	if hello.Kind != wire.Hello || hello.Version != wire.Version || !display.Valid() {
+		peer.Close()
+		return receiverSession{}, errors.New("invalid receiver greeting")
+	}
+	return receiverSession{peer: peer, display: display}, nil
+}
+
+// source keeps the authenticated session alive while asking for approval.
+// No event tap is installed until approval. The caller may continue watching
+// after a declined or expired invitation.
+func source(ctx context.Context, receiver receiverSession, display handoff.Display, side handoff.Side, approve func() (bool, error)) (declined bool, result error) {
+	defer receiver.peer.Close()
+	outbox := wire.NewOutbox()
+	controller, err := handoff.NewSource(display, receiver.display, side, outbox.Offer)
+	if err != nil {
+		return false, err
+	}
+	session, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		defer stop()
+		done <- receiver.peer.Run(session, outbox, func(message wire.Message) error {
+			return fmt.Errorf("unexpected receiver message %q", message.Kind)
+		})
+	}()
+	defer func() {
+		stop()
+		streamErr := <-done
+		if errors.Is(result, errReceiverLost) {
+			result = fmt.Errorf("%w; local control restored: %v", result, streamErr)
+		}
+	}()
+	if approve != nil {
+		fmt.Println("Paired Windows receiver found. Waiting for your approval on the Mac.")
+		approved, err := approve()
+		if err != nil {
+			return false, err
+		}
+		if ctx.Err() != nil {
+			return false, nil
+		}
+		if session.Err() != nil {
+			return false, errReceiverLost
+		}
+		if !approved {
+			return true, nil
+		}
+	}
+	fmt.Printf("Paired receiver on the %s. Escape or Ctrl+C stops sharing and returns to Mac.\n", side)
+	nativeErr := platform.RunSource(session, controller)
+	stoppedLocally := session.Err() == nil
+	if nativeErr != nil {
+		return false, nativeErr
+	}
+	if stoppedLocally || ctx.Err() != nil {
+		fmt.Println("Sharing stopped. Local control restored.")
+		return false, nil
+	}
+	return false, errReceiverLost
+}
+
+func watch(ctx context.Context, config *tls.Config, fingerprint string, display handoff.Display, side handoff.Side) error {
+	fmt.Println("Looking for your paired Windows receiver. Ctrl+C stops discovery.")
+	var missed int
+	var declined bool
+	var reportedDialFailure bool
+	var reportedDiscoveryFailure bool
+	for ctx.Err() == nil {
+		addresses, err := discovery.Find(ctx, fingerprint)
+		if err != nil && ctx.Err() == nil {
+			if !reportedDiscoveryFailure {
+				fmt.Fprintln(os.Stderr, "Discovery will retry:", err)
+				reportedDiscoveryFailure = true
+			}
+		} else if err == nil {
+			reportedDiscoveryFailure = false
+		}
+		if len(addresses) == 0 {
+			missed++
+			if missed >= 3 {
+				declined = false
+				reportedDialFailure = false
+			}
+		} else {
+			missed = 0
+		}
+		if !declined {
+			for _, address := range addresses {
+				session, err := dialReceiver(ctx, address, config)
+				if err != nil {
+					if ctx.Err() == nil && !reportedDialFailure {
+						fmt.Fprintln(os.Stderr, "Found a pairing advertisement but could not connect:", err)
+						reportedDialFailure = true
+					}
+					continue
+				}
+				reportedDialFailure = false
+				declined, err = source(ctx, session, display, side, platform.ApproveReceiver)
+				if errors.Is(err, errReceiverLost) {
+					fmt.Println(err)
+					break
+				}
+				if !declined || err != nil {
+					return err
+				}
+				fmt.Println("Sharing skipped. Bifrost will ask again when the receiver reappears.")
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return nil
+}

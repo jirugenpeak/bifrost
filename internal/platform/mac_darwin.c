@@ -81,3 +81,15 @@ void cb_stop(void) {
 void cb_warp(int x, int y) {
     CGWarpMouseCursorPosition(CGPointMake(x, y));
 }
+
+int cb_approve_receiver(void) {
+    CFOptionFlags response = kCFUserNotificationCancelResponse;
+    SInt32 status = CFUserNotificationDisplayAlert(
+        20, kCFUserNotificationNoteAlertLevel, NULL, NULL, NULL,
+        CFSTR("Bifrost found your paired Windows PC"),
+        CFSTR("Share this Mac's pointer with the Windows desktop? Press Escape on the Mac to stop sharing."),
+        CFSTR("Not Now"), CFSTR("Share Pointer"), NULL, &response
+    );
+    if (status != 0) return -1;
+    return (response & 0x3) == kCFUserNotificationAlternateResponse;
+}
