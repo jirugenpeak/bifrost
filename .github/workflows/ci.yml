@@ -22,4 +22,9 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: go vet ./...
-      - run: go build ./cmd/bifrost
+      - name: Package macOS preview
+        if: runner.os == 'macOS'
+        run: ./scripts/package-mac.sh preview
+      - name: Package Windows preview
+        if: runner.os == 'Windows'
+        run: .\scripts\package-windows.ps1 -Mode Preview

@@ -321,6 +321,10 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 	fmt.Println("Paired Mac connected")
 	reportStatus(ctx, "Connected to Mac")
 	session, stop := context.WithCancel(ctx)
+	defer stop()
+	if monitor, ok := pointer.(interface{ CheckDisplay() error }); ok {
+		go watchReceiverDisplay(session, monitor.CheckDisplay, stop)
+	}
 	var clipboardState *clipboardSync
 	stopClipboard := func() {}
 	defer func() {
@@ -346,6 +350,23 @@ func serve(ctx context.Context, conn *tls.Conn, displayID string, keyboard bool)
 			return receiver.Apply(message)
 		}
 	})
+}
+
+func watchReceiverDisplay(ctx context.Context, check func() error, stop context.CancelFunc) {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := check(); err != nil {
+				fmt.Fprintln(os.Stderr, "Bifrost:", err)
+				stop()
+				return
+			}
+		}
+	}
 }
 
 func listDisplays(args []string) error {

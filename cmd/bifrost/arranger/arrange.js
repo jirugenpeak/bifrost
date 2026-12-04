@@ -78,6 +78,7 @@ function setOffset(offset) {
 }
 
 function changeSide(nextSide) {
+    feedback.textContent = "";
     side = nextSide;
     alignment.value = 500;
     draw();
@@ -101,7 +102,10 @@ async function start() {
     save.disabled = false;
     directions.forEach(button => button.addEventListener("click", () => changeSide(button.dataset.side)));
     displaySelect.addEventListener("change", () => changeSide(side));
-    alignment.addEventListener("input", draw);
+    alignment.addEventListener("input", () => {
+        feedback.textContent = "";
+        draw();
+    });
     new ResizeObserver(draw).observe(stage);
 
     let grab;
@@ -112,6 +116,7 @@ async function start() {
     });
     windowsScreen.addEventListener("pointermove", event => {
         if (!grab) return;
+        feedback.textContent = "";
         const bounds = stage.getBoundingClientRect();
         const x = event.clientX - bounds.left - grab.x;
         const y = event.clientY - bounds.top - grab.y;

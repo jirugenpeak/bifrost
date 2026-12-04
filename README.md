@@ -69,10 +69,11 @@ Sync starts with your next copy after connecting and stops when you pause or dis
 - [Choose an external display or a different crossing edge](docs/setup.md#use-an-external-display)
 - [Start Bifrost at sign-in](docs/setup.md#start-bifrost-when-you-sign-in)
 - [Fix LAN discovery](docs/setup.md#when-discovery-cant-find-windows) or [connect by IP](docs/setup.md#connect-by-ip-when-discovery-is-unavailable)
+- [Compatibility and permissions](docs/setup.md#compatibility)
 - [Test input on each laptop](docs/setup.md#troubleshoot-input-with-the-native-probes)
 
 ## Development
 
-Run `go test ./...` and `go vet ./...`. CI builds and tests on macOS and Windows. Use the [two-laptop checklist](docs/testing.md) to verify handoff, clipboard transfer, and recovery on real hardware.
+Run `go test ./...` and `go vet ./...`. CI builds and tests on macOS and Windows. The [release guide](docs/release.md) covers preview archives, signing, and notarization. Use the [two-laptop checklist](docs/testing.md) to verify handoff, clipboard transfer, and recovery on real hardware.
 
 Bifrost is open source under the [MIT license](LICENSE).

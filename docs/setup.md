@@ -2,6 +2,14 @@
 
 See the [README](../README.md) for an overview and build commands. Run the commands below from the Bifrost checkout on each machine.
 
+## Compatibility
+
+- **Mac source** — Apple Silicon with Core Graphics input permissions. The project builds and tests on macOS 15 in CI.
+- **Windows receiver** — x64 Windows 11, or Windows 10 version 1703 and later with Per-Monitor V2 support. Use a signed-in interactive desktop and test input in regular apps at the receiver’s integrity level.
+- **Network** — A local network that allows both computers to communicate. Direct connection can bypass blocked multicast discovery when the laptop addresses are still reachable.
+- **Displays** — One selected screen on each computer. Mac display changes stop sharing so you can resume with the current arrangement.
+- **Keyboard** — The Windows layout determines characters. Bifrost forwards supported key positions. Caps Lock, Fn, media keys, and ISO/JIS-specific key positions stay local.
+
 ## Permissions
 
 - **macOS.** In **System Settings → Privacy & Security → Device Control and Data Access** (**Accessibility** on earlier macOS versions), grant access to the source executable or the Terminal app if macOS attributes the permission request to Terminal. Quit and reopen Terminal after changing its permission. Check **Input Monitoring** if the event tap fails or Escape never reaches the probe. Keep the executable at a stable path while testing.
