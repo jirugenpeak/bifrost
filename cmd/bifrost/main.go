@@ -129,6 +129,10 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 		side = flags.String("side", "left", "placement of Windows relative to Mac")
 		macShortcuts = flags.Bool("mac-shortcuts", desktop, "map Command+C/V/X to Windows Ctrl+C/V/X")
 	}
+	var clipboard bool
+	if desktop {
+		flags.BoolVar(&clipboard, "clipboard", false, "enable manual plain-text clipboard sharing with the paired laptop")
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -162,6 +166,9 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 			return err
 		}
 		*path = defaultPath
+	}
+	if clipboard {
+		ctx = context.WithValue(ctx, clipboardOptInKey{}, true)
 	}
 	isReceiver := command == "receive"
 	if *peer == "" {
@@ -269,12 +276,38 @@ func serve(ctx context.Context, conn *tls.Conn, keyboard bool) (result error) {
 	}
 	defer func() { result = errors.Join(result, receiver.Release()) }()
 	peer := wire.NewPeer(conn)
-	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard}); err != nil {
+	clipboard := clipboardOptedIn(ctx)
+	if err := peer.Send(wire.Message{Kind: wire.Hello, Version: wire.Version, Width: display.Width, Height: display.Height, Keyboard: keyboard, Clipboard: clipboard}); err != nil {
 		return err
 	}
 	fmt.Println("Paired Mac connected")
 	reportStatus(ctx, "Connected to Mac")
-	return peer.Run(ctx, nil, receiver.Apply)
+	session, stop := context.WithCancel(ctx)
+	var clipboardReady bool
+	unbind := func() {}
+	defer func() {
+		stop()
+		unbind()
+	}()
+	var outbox *wire.Outbox
+	if clipboard {
+		outbox = wire.NewOutbox()
+	}
+	return peer.Run(session, outbox, func(message wire.Message) error {
+		switch message.Kind {
+		case wire.ClipboardReady:
+			if !clipboard || clipboardReady {
+				return errors.New("unexpected clipboard opt-in")
+			}
+			clipboardReady = true
+			unbind = bindClipboard(session, outbox)
+			return nil
+		case wire.ClipboardText:
+			return receiveClipboard(session, clipboardReady, message.Text)
+		default:
+			return receiver.Apply(message)
+		}
+	})
 }
 
 func probe(ctx context.Context, args []string) error {

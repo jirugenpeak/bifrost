@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/jirugenpeak/bifrost/internal/discovery"
@@ -16,9 +17,10 @@ import (
 )
 
 type receiverSession struct {
-	peer     *wire.Peer
-	display  handoff.Display
-	keyboard bool
+	peer      *wire.Peer
+	display   handoff.Display
+	keyboard  bool
+	clipboard bool
 }
 
 var errReceiverLost = errors.New("Windows receiver disconnected")
@@ -40,7 +42,7 @@ func dialReceiver(ctx context.Context, address string, config *tls.Config) (rece
 		peer.Close()
 		return receiverSession{}, errors.New("invalid receiver greeting")
 	}
-	return receiverSession{peer: peer, display: display, keyboard: hello.Keyboard}, nil
+	return receiverSession{peer: peer, display: display, keyboard: hello.Keyboard, clipboard: hello.Clipboard}, nil
 }
 
 // source keeps the authenticated session alive while asking for approval.
@@ -64,9 +66,13 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 	}
 	session, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
+	var clipboardReady atomic.Bool
 	go func() {
 		defer stop()
 		done <- receiver.peer.Run(session, outbox, func(message wire.Message) error {
+			if message.Kind == wire.ClipboardText {
+				return receiveClipboard(session, clipboardReady.Load(), message.Text)
+			}
 			return fmt.Errorf("unexpected receiver message %q", message.Kind)
 		})
 	}()
@@ -93,6 +99,17 @@ func source(ctx context.Context, receiver receiverSession, display handoff.Displ
 		if !approved {
 			return true, nil
 		}
+	}
+	if clipboardOptedIn(ctx) && receiver.clipboard {
+		clipboardReady.Store(true)
+		if !outbox.Offer(wire.Message{Kind: wire.ClipboardReady}) {
+			return false, errors.New("could not enable clipboard sharing")
+		}
+		unbind := bindClipboard(session, outbox)
+		defer func() {
+			stop()
+			unbind()
+		}()
 	}
 	fmt.Printf("Paired receiver on the %s. Escape leaves Windows and stops sharing.\n", side)
 	if keyboard {
