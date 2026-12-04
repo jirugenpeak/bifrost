@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bifrost Display Arrangement</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.45 system-ui, sans-serif; }
+    body { margin: 0; background: Canvas; color: CanvasText; }
+    main { max-width: 48rem; padding: 2rem 1.25rem; margin: auto; }
+    h1 { margin: 0; font-size: 1.75rem; }
+    p { margin: .5rem 0 1rem; }
+    button, select, input { font: inherit; }
+    button, select { padding: .4rem .7rem; }
+    .field { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; }
+    .stage { position: relative; height: clamp(18rem, 45vh, 26rem); overflow: hidden; border: 1px solid GrayText; border-radius: .65rem; }
+    .screen { position: absolute; box-sizing: border-box; border: 1px solid GrayText; border-radius: .45rem; display: grid; place-content: center; text-align: center; background: Canvas; padding: .3rem; user-select: none; }
+    #windows { border-color: Highlight; background: Highlight; color: HighlightText; cursor: grab; touch-action: none; }
+    #windows:active { cursor: grabbing; }
+    #seam { position: absolute; pointer-events: none; background: #e6802d; border-radius: 4px; }
+    [aria-pressed="true"] { background: Highlight; color: HighlightText; }
+    #offset { flex: 1; min-width: 7rem; }
+    #feedback { min-height: 1.5em; }
+  </style>
+  <script src="arrange.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Display arrangement</h1>
+  <p>Place the Windows screen beside a Mac display. The orange segment shows where the cursor can cross.</p>
+  <label class="field">Mac display <select id="display"></select></label>
+  <div class="field" role="group" aria-label="Windows placement">
+    <button type="button" data-side="left">Left</button>
+    <button type="button" data-side="right">Right</button>
+    <button type="button" data-side="above">Above</button>
+    <button type="button" data-side="below">Below</button>
+  </div>
+  <div class="stage" id="stage" aria-label="Preview of the selected displays">
+    <div class="screen" id="mac">Mac</div>
+    <div class="screen" id="windows">Windows</div>
+    <div id="seam"></div>
+  </div>
+  <label class="field">Edge alignment <input id="offset" type="range" min="0" max="1000" value="500"></label>
+  <button id="save" type="button" disabled>Save arrangement</button>
+  <p role="status" id="feedback"></p>
+</main>
+</body>
+</html>

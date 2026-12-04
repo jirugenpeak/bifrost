@@ -190,11 +190,38 @@ func connectWithFlags(ctx context.Context, command, name string, args []string, 
 	if isReceiver {
 		return receive(ctx, *address, *interfaceName, *displayID, !*noDiscovery, *keyboard, config)
 	}
-	display, err := platform.SourceDisplay(*displayID)
+	placement := handoff.Side(*side)
+	layout := wholeArrangement(*displayID, placement)
+	layoutPath := filepath.Join(filepath.Dir(*path), "layout.json")
+	var explicitPlacement bool
+	flags.Visit(func(option *flag.Flag) {
+		if option.Name == "display" || option.Name == "side" {
+			explicitPlacement = true
+		}
+	})
+	usingSaved := false
+	if desktop && !explicitPlacement {
+		saved, err := readArrangement(layoutPath)
+		if err == nil {
+			layout, usingSaved = saved, true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "Bifrost arranger:", err)
+		}
+	}
+	display, err := platform.SourceDisplay(layout.Display)
+	if errors.Is(err, platform.ErrDisplayUnavailable) && usingSaved {
+		fmt.Fprintln(os.Stderr, "Bifrost arranger: saved Mac display unavailable; using the primary display")
+		layout = wholeArrangement("primary", placement)
+		display, err = platform.SourceDisplay(layout.Display)
+	}
 	if err != nil {
 		return err
 	}
-	placement := handoff.Side(*side)
+	layout.Display = display.ID
+	placement = layout.Side
+	if desktop {
+		ctx = context.WithValue(ctx, arrangementKey{}, arrangementSession{Path: layoutPath, Layout: layout})
+	}
 	if *address != "" {
 		reportStatus(ctx, "Connecting to Windows")
 		session, err := dialReceiver(ctx, *address, config)

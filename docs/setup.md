@@ -69,7 +69,9 @@ read -r WINDOWS_IP
 
 ## Use an external display
 
-Bifrost connects one selected display on the Mac to one selected display on Windows. Both use their primary display by default. Run `displays` on each laptop to see the IDs, sizes, and desktop origins. Use the ID printed on each laptop locally.
+Bifrost connects one selected display on the Mac to one selected display on Windows. Both use their primary display by default. After connecting with the desktop controls, open **Arrange Displays** from the Mac menu bar. Choose a Mac display, drag the Windows screen around it, and use **Edge alignment** to adjust the orange crossing segment. Save the layout, then pause and resume sharing to apply it. To use a Windows external display, choose it on Windows with the commands below before connecting.
+
+Run `displays` on each laptop to see the IDs, sizes, and desktop origins. Use the ID printed on each laptop locally.
 
 macOS
 
@@ -88,7 +90,7 @@ $Display = Read-Host 'Windows display ID'
 .\bin\bifrost.exe controls --display $Display
 ```
 
-Quit existing Bifrost sessions before starting these commands. `--display` also works with `source` and `receive`. `--side` places the selected Windows display relative to the selected Mac display. Use an exposed edge of the Mac display. Parts of an edge that lead to another Mac display keep their normal local behavior. Bifrost maps the crossing to the same relative position on the Windows edge even when the displays have different sizes. If you unplug or rearrange a display, check `displays` and resume or restart with the appropriate ID.
+Quit existing Bifrost sessions before starting these commands. On the Mac, explicit `--display` or `--side` options override the saved layout for that launch. `--display` also works with `source` and `receive`. `--side` places the selected Windows display relative to the selected Mac display. Use an exposed edge of the Mac display. Parts of an edge that lead to another Mac display keep their normal local behavior. Bifrost maps the crossing to the same relative position on the Windows edge even when the displays have different sizes. If you unplug or rearrange a display, check `displays` and resume or restart with the appropriate ID.
 
 ## Start Bifrost when you sign in
 

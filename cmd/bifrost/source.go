@@ -58,6 +58,10 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 	if err != nil {
 		return false, err
 	}
+	arranging, hasArrangement := ctx.Value(arrangementKey{}).(arrangementSession)
+	if hasArrangement {
+		controller.SetEdgeSpans(arranging.Layout.Local, arranging.Layout.Remote)
+	}
 	if keyboard {
 		controller.EnableKeyboard()
 		if macShortcuts {
@@ -115,6 +119,11 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 	fmt.Printf("Paired receiver on the %s. Escape leaves Windows and stops sharing.\n", side)
 	if keyboard {
 		fmt.Println("Keyboard sharing is enabled while the pointer is on Windows.")
+	}
+	if report, ok := ctx.Value(arrangementReporterKey{}).(func(*arrangementSession)); hasArrangement && ok {
+		arranging.Remote = receiver.display
+		report(&arranging)
+		defer report(nil)
 	}
 	reportStatus(ctx, "Connected to Windows")
 	nativeErr := platform.RunSource(session, controller, display, side)

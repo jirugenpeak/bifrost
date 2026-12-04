@@ -5,7 +5,10 @@ package main
 import (
 	"context"
 	_ "embed"
+	"fmt"
+	"os"
 	"runtime"
+	"sync/atomic"
 
 	"fyne.io/systray"
 
@@ -41,6 +44,10 @@ func controls(ctx context.Context, args []string) error {
 		resume.Disable()
 		clipboardStatus := systray.AddMenuItem("Clipboard Sync Off", "")
 		clipboardStatus.Disable()
+		var reportArrangement func(*arrangementSession)
+		if role == "source" {
+			reportArrangement = addArrangementMenu(ctx)
+		}
 		quit := systray.AddMenuItem("Quit Bifrost", "")
 		// onReady must return so the native event loop can display the menu.
 		go func() {
@@ -59,6 +66,9 @@ func controls(ctx context.Context, args []string) error {
 						}
 						clipboardStatus.SetTitle(title)
 					})
+					if reportArrangement != nil {
+						session = context.WithValue(session, arrangementReporterKey{}, reportArrangement)
+					}
 					return connectWithFlags(session, role, "bifrost controls", args, true)
 				})
 			systray.Quit()
@@ -72,5 +82,40 @@ func setMenuEnabled(item *systray.MenuItem, enabled bool) {
 		item.Enable()
 	} else {
 		item.Disable()
+	}
+}
+
+func addArrangementMenu(ctx context.Context) func(*arrangementSession) {
+	item := systray.AddMenuItem("Arrange Displays", "Choose how the pointer crosses between displays")
+	item.Disable()
+	var current atomic.Pointer[arrangementSession]
+	go func() {
+		var closePreview context.CancelFunc
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-item.ClickedCh:
+				session := current.Load()
+				if session == nil {
+					continue
+				}
+				if closePreview != nil {
+					closePreview()
+				}
+				preview, cancel := context.WithCancel(ctx)
+				closePreview = cancel
+				go func() {
+					defer cancel()
+					if err := openArranger(preview, *session); err != nil && preview.Err() == nil {
+						fmt.Fprintln(os.Stderr, "Bifrost arranger:", err)
+					}
+				}()
+			}
+		}
+	}()
+	return func(session *arrangementSession) {
+		current.Store(session)
+		setMenuEnabled(item, session != nil)
 	}
 }

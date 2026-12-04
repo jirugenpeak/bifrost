@@ -15,6 +15,29 @@ const (
 	Below Side = "below"
 )
 
+// EdgeSpan measures the connected portion of an edge in ten-thousandths.
+type EdgeSpan struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+const FullEdge = 10000
+
+func (s EdgeSpan) Valid() bool { return s.Start >= 0 && s.Start < s.End && s.End <= FullEdge }
+
+func (s EdgeSpan) pixels(size int) (int, int) {
+	return scale(s.Start, FullEdge+1, size), scale(s.End, FullEdge+1, size)
+}
+
+func mapEdge(offset, fromSize, toSize int, from, to EdgeSpan) int {
+	start, end := from.pixels(fromSize)
+	targetStart, targetEnd := to.pixels(toSize)
+	if start == end {
+		return (targetStart + targetEnd) / 2
+	}
+	return targetStart + scale(offset-start, end-start+1, targetEnd-targetStart+1)
+}
+
 type Point struct{ X, Y int }
 type Display struct{ Width, Height int }
 
@@ -36,6 +59,7 @@ type Motion struct {
 type Source struct {
 	local, remote                 Display
 	side                          Side
+	localSpan, remoteSpan         EdgeSpan
 	offer                         func(wire.Message) bool
 	entryAllowed                  func(Point) bool
 	connected, active, needsInset bool
@@ -55,7 +79,22 @@ func NewSource(local, remote Display, side Side, offer func(wire.Message) bool) 
 	default:
 		return nil, fmt.Errorf("invalid placement %q", side)
 	}
-	return &Source{local: local, remote: remote, side: side, offer: offer, connected: true}, nil
+	whole := EdgeSpan{End: FullEdge}
+	return &Source{local: local, remote: remote, side: side, localSpan: whole, remoteSpan: whole, offer: offer, connected: true}, nil
+}
+
+// SetEdgeSpans sets the linked segments before driving the source.
+func (s *Source) SetEdgeSpans(local, remote EdgeSpan) {
+	s.localSpan, s.remoteSpan = local, remote
+}
+
+func (s *Source) onSpan(p Point, display Display, span EdgeSpan) bool {
+	offset, size := p.Y, display.Height
+	if s.side == Above || s.side == Below {
+		offset, size = p.X, display.Width
+	}
+	start, end := span.pixels(size)
+	return offset >= start && offset <= end
 }
 
 // SetEntryFilter reserves edge segments that lead to another local display.
@@ -134,8 +173,8 @@ func (s *Source) outward(delta Point) bool {
 }
 
 func (s *Source) entry(p Point) Point {
-	x := scale(p.X, s.local.Width, s.remote.Width)
-	y := scale(p.Y, s.local.Height, s.remote.Height)
+	x := mapEdge(p.X, s.local.Width, s.remote.Width, s.localSpan, s.remoteSpan)
+	y := mapEdge(p.Y, s.local.Height, s.remote.Height, s.localSpan, s.remoteSpan)
 	switch s.side {
 	case Right:
 		return Point{min(2, s.remote.Width-1), y}
@@ -162,8 +201,8 @@ func (s *Source) crossesBack(p Point) bool {
 }
 
 func (s *Source) returnPoint() Point {
-	x := scale(s.position.X, s.remote.Width, s.local.Width)
-	y := scale(s.position.Y, s.remote.Height, s.local.Height)
+	x := mapEdge(s.position.X, s.remote.Width, s.local.Width, s.remoteSpan, s.localSpan)
+	y := mapEdge(s.position.Y, s.remote.Height, s.local.Height, s.remoteSpan, s.localSpan)
 	switch s.side {
 	case Right:
 		return Point{max(0, s.local.Width-3), y}
@@ -190,7 +229,7 @@ func (s *Source) Move(p, delta Point) Motion {
 			s.needsInset = false
 		}
 		wasAtEdge := s.atEntryEdge
-		s.atEntryEdge = distance <= 1 && (s.entryAllowed == nil || s.entryAllowed(p))
+		s.atEntryEdge = distance <= 1 && s.onSpan(p, s.local, s.localSpan) && (s.entryAllowed == nil || s.entryAllowed(p))
 		if !s.atEntryEdge || s.needsInset || !wasAtEdge || !s.outward(delta) || s.gestureHeld() {
 			return Motion{}
 		}
@@ -208,7 +247,7 @@ func (s *Source) Move(p, delta Point) Motion {
 		min(max(target.X, 0), s.remote.Width-1),
 		min(max(target.Y, 0), s.remote.Height-1),
 	}
-	if !s.gestureHeld() && s.crossesBack(target) {
+	if !s.gestureHeld() && s.crossesBack(target) && s.onSpan(s.position, s.remote, s.remoteSpan) {
 		return s.returnHome()
 	}
 	if !s.offer(wire.Message{Kind: wire.Move, X: s.position.X, Y: s.position.Y}) {

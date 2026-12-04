@@ -8,11 +8,11 @@ Put the computers side by side, then push your Mac cursor past the edge of its s
 
 - **Pointer and keyboard handoff.** Connect the left, right, top, or bottom edge. Press **Esc** on the Mac to end a session immediately.
 - **Local discovery.** Once paired, the laptops find each other on the LAN. Use the Mac menu bar and Windows tray to see connection status or pause sharing.
-- **External displays.** Choose one screen on each computer. Bifrost keeps the crossing at the same relative position, even when the screen sizes differ.
+- **Display arrangement.** Choose one screen per computer and set where their edges connect. Use the visual arranger on the Mac to adjust the crossing.
 - **Optional clipboard sync.** Copy plain text on either computer and paste on the other.
 - **Start at sign-in.** Install a per-user login item on either computer if you want Bifrost available in the background.
 
-Bifrost currently builds from source. First-time pairing uses a one-time exchange of public certificates. Display selection uses the command line.
+Bifrost currently builds from source. First-time pairing uses a one-time exchange of public certificates. The Mac display arranger opens from the Bifrost menu once Windows is connected.
 
 ## Quick start
 
