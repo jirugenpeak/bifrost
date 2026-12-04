@@ -162,7 +162,7 @@ Choose **Share Input** in the discovery prompt. For a direct connection, append 
 
 Supported keys follow the pointer. Keep buttons and supported keys released when crossing an edge. The Windows keyboard layout determines the characters typed. Mac **Control** acts as Windows **Ctrl**, **Option** as **Alt**, and **Command** as the **Windows** key. Use **Control+C** for a Windows copy shortcut. Escape stays on the Mac and stops sharing. The Windows receiver releases keys that Bifrost held when the connection ends.
 
-On the Mac, add `--mac-shortcuts` to `source --keyboard` to use Command+C, Command+V, and Command+X in Windows apps. Other Command shortcuts still use the Windows key. This works with automatic discovery and direct connections.
+On the Mac, add `--mac-shortcuts` to `source --keyboard` to use Command+C, Command+V, Command+X, and Command+L in Windows apps. In a Windows browser, Command+L focuses the address bar. Other Command shortcuts still use the Windows key. This works with automatic discovery and direct connections.
 
 This first pass covers ANSI letters, numbers, punctuation, editing and navigation keys, F1–F12, and left and right modifiers. Caps Lock, Fn, and media keys stay on the Mac. ISO- and JIS-specific key positions are outside this first version. Bifrost forwards key positions over the paired connection and keeps no keystroke history.
 
@@ -182,7 +182,7 @@ Windows
 .\bin\bifrost.exe controls
 ```
 
-Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windows. Windows may place it under **Show hidden icons**. Windows listens and the Mac discovers it as soon as the controls start. Approve the macOS prompt to begin sharing. Keyboard sharing is enabled on both machines, and the Mac maps Command+C/V/X to Ctrl+C/V/X. Use `--keyboard=false` on both machines for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to keep the original modifier mapping. `controls` accepts the same options as `source` on the Mac and `receive` on Windows.
+Open the Bifrost menu-bar icon on the Mac or the notification-area icon on Windows. Windows may place it under **Show hidden icons**. Windows listens and the Mac discovers it as soon as the controls start. Approve the macOS prompt to begin sharing. Keyboard sharing is enabled on both machines, and the Mac maps Command+C/V/X/L to Ctrl+C/V/X/L. Use `--keyboard=false` on both machines for pointer-only sharing, or `--mac-shortcuts=false` on the Mac to keep the original modifier mapping. `controls` accepts the same options as `source` on the Mac and `receive` on Windows.
 
 **Pause** and **Quit Bifrost** end sharing and restore local input. If the Mac approval dialog is still open, dismiss it to finish pausing or quitting immediately. Escape while controlling Windows also stops the Mac session. Choose **Resume** on the Mac to share again. If Wi-Fi drops, a resumed Mac returns to discovery and asks before sharing again. Keep the launch terminals open when running the command manually.
 
