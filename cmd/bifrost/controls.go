@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 )
@@ -86,6 +87,9 @@ func runControls(
 			if err != nil && !stopping && ctx.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Bifrost:", err)
 				status = "Stopped (check log)"
+				if errors.Is(err, errUnstableConnection) {
+					status = "Windows connection dropped. Choose Resume to retry."
+				}
 			}
 			stopping = false
 			render(status, true, false)

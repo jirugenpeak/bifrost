@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jirugenpeak/bifrost/internal/handoff"
@@ -44,5 +46,38 @@ func TestDeclinedInvitationKeepsPointerLocal(t *testing.T) {
 	})
 	if err != nil || !declined {
 		t.Fatalf("the invitation should be declined without forwarding input: %v", err)
+	}
+}
+
+func TestLostConnectionWhileApprovalIsOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		approve bool
+	}{
+		{name: "decline stays declined"},
+		{name: "approval of stale connection stops retrying", approve: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				local, remote := net.Pipe()
+				defer local.Close()
+				defer remote.Close()
+				display := handoff.Display{Width: 1920, Height: 1080}
+				session := receiverSession{peer: wire.NewPeer(local), display: display}
+				declined, err := source(t.Context(), session, platform.Monitor{Display: display},
+					handoff.Left, false, false, func() (bool, error) {
+						remote.Close()
+						synctest.Wait()
+						return tc.approve, nil
+					})
+				if tc.approve {
+					if declined || !errors.Is(err, errUnstableConnection) {
+						t.Fatalf("expected a stopped startup, got declined=%v, err=%v", declined, err)
+					}
+				} else if !declined || err != nil {
+					t.Fatalf("expected a declined invitation, got declined=%v, err=%v", declined, err)
+				}
+			})
+		})
 	}
 }

@@ -23,7 +23,12 @@ type receiverSession struct {
 	clipboard bool
 }
 
-var errReceiverLost = errors.New("Windows receiver disconnected")
+var (
+	errReceiverLost       = errors.New("Windows receiver disconnected")
+	errUnstableConnection = fmt.Errorf("%w before sharing stabilized", errReceiverLost)
+)
+
+const minimumStableSession = 3 * time.Second
 
 func dialReceiver(ctx context.Context, address string, config *tls.Config) (receiverSession, error) {
 	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: config}
@@ -97,11 +102,11 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 		if ctx.Err() != nil {
 			return false, nil
 		}
-		if session.Err() != nil {
-			return false, errReceiverLost
-		}
 		if !approved {
 			return true, nil
+		}
+		if session.Err() != nil {
+			return false, errUnstableConnection
 		}
 	}
 	if clipboardOptedIn(ctx) && receiver.clipboard {
@@ -126,6 +131,7 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 		defer report(nil)
 	}
 	reportStatus(ctx, "Connected to Windows")
+	started := time.Now()
 	nativeErr := platform.RunSource(session, controller, display, side)
 	stoppedLocally := session.Err() == nil
 	if nativeErr != nil {
@@ -134,6 +140,9 @@ func source(ctx context.Context, receiver receiverSession, display platform.Moni
 	if stoppedLocally || ctx.Err() != nil {
 		fmt.Println("Sharing stopped. Local control restored.")
 		return false, nil
+	}
+	if time.Since(started) < minimumStableSession {
+		return false, errUnstableConnection
 	}
 	return false, errReceiverLost
 }
@@ -178,8 +187,11 @@ func watch(ctx context.Context, config *tls.Config, fingerprint string, display 
 				declined, err = source(ctx, session, display, side, keyboard, macShortcuts, func() (bool, error) {
 					return platform.ApproveReceiver(keyboard)
 				})
+				if errors.Is(err, errUnstableConnection) {
+					return err
+				}
 				if errors.Is(err, errReceiverLost) {
-					fmt.Println(err)
+					fmt.Fprintln(os.Stderr, "Bifrost:", err)
 					reportStatus(ctx, "Looking for Windows")
 					break
 				}
