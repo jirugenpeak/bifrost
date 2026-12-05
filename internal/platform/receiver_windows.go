@@ -1,9 +1,11 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"sync"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,18 +14,27 @@ import (
 )
 
 var (
-	user32        = windows.NewLazySystemDLL("user32.dll")
-	sendInput     = user32.NewProc("SendInput")
-	setCursorPos  = user32.NewProc("SetCursorPos")
-	setDPIContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	user32           = windows.NewLazySystemDLL("user32.dll")
+	sendInput        = user32.NewProc("SendInput")
+	setCursorPos     = user32.NewProc("SetCursorPos")
+	setDPIContext    = user32.NewProc("SetProcessDpiAwarenessContext")
+	getSystemMetrics = user32.NewProc("GetSystemMetrics")
 )
 
 const (
-	leftDown  = 0x0002
-	leftUp    = 0x0004
-	rightDown = 0x0008
-	rightUp   = 0x0010
-	wheel     = 0x0800
+	leftDown       = 0x0002
+	leftUp         = 0x0004
+	rightDown      = 0x0008
+	rightUp        = 0x0010
+	wheel          = 0x0800
+	mouseMove      = 0x0001
+	virtualDesktop = 0x4000
+	absoluteMove   = 0x8000
+
+	smXVirtualScreen  = 76
+	smYVirtualScreen  = 77
+	smCXVirtualScreen = 78
+	smCYVirtualScreen = 79
 
 	inputKeyboard = 1
 	keyExtended   = 0x0001
@@ -94,10 +105,43 @@ func (p winPointer) Move(point handoff.Point) error {
 	}
 	target := p.desktopPoint(point)
 	ok, _, err := setCursorPos.Call(uintptr(int32(target.X)), uintptr(int32(target.Y)))
-	if ok == 0 {
-		return fmt.Errorf("move cursor: %w", err)
+	if ok != 0 {
+		return nil
 	}
-	return nil
+	origin := handoff.Point{X: systemMetric(smXVirtualScreen), Y: systemMetric(smYVirtualScreen)}
+	size := handoff.Display{Width: systemMetric(smCXVirtualScreen), Height: systemMetric(smCYVirtualScreen)}
+	event, fallback := absoluteMouseMove(target, origin, size)
+	if fallback == nil {
+		fallback = inject(event)
+	}
+	if fallback == nil {
+		return nil
+	}
+	return fmt.Errorf("move cursor: %w", errors.Join(inputError("SetCursorPos", err), fallback))
+}
+
+func systemMetric(index uintptr) int {
+	value, _, _ := getSystemMetrics.Call(index)
+	return int(int32(value))
+}
+
+func absoluteMouseMove(target, origin handoff.Point, size handoff.Display) (mouseInput, error) {
+	x, y := target.X-origin.X, target.Y-origin.Y
+	if x < 0 || x >= size.Width || y < 0 || y >= size.Height {
+		return mouseInput{}, errors.New("cursor target is outside the Windows virtual desktop")
+	}
+	// Aim at the center of the target pixel in the 16-bit coordinate grid.
+	normalize := func(offset, length int) int32 {
+		return int32((2*int64(offset) + 1) * 65536 / (2 * int64(length)))
+	}
+	return mouseInput{x: normalize(x, size.Width), y: normalize(y, size.Height), flags: mouseMove | virtualDesktop | absoluteMove}, nil
+}
+
+func inputError(operation string, err error) error {
+	if err == nil || errors.Is(err, syscall.Errno(0)) {
+		return fmt.Errorf("%s failed without a Windows error code", operation)
+	}
+	return fmt.Errorf("%s: %w", operation, err)
 }
 
 func (p winPointer) Button(button int, down bool) error {
@@ -153,7 +197,7 @@ func sendRecord(record *input) error {
 	result, _, err := sendInput.Call(1, uintptr(unsafe.Pointer(record)), unsafe.Sizeof(*record))
 	runtime.KeepAlive(record)
 	if result != 1 {
-		return fmt.Errorf("SendInput inserted %d of 1 events: %w", result, err)
+		return inputError(fmt.Sprintf("SendInput inserted %d of 1 events", result), err)
 	}
 	return nil
 }

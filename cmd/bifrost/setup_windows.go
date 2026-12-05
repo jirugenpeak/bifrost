@@ -59,7 +59,9 @@ func showSetupWindow(ctx context.Context, title, status string, actions []string
 	}
 	cmd := exec.CommandContext(ctx, windowsPowerShell(), "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", base64.StdEncoding.EncodeToString(script))
 	cmd.Env = append(os.Environ(), "BIFROST_WINDOW_DATA="+base64.StdEncoding.EncodeToString(data))
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	// Suppress the PowerShell console without setting SW_HIDE for the form.
+	const createNoWindow = 0x08000000
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
 	output, err := cmd.Output()
 	if exit, ok := err.(*exec.ExitError); ok {
 		return "", fmt.Errorf("Windows setup window: %w: %s", err, strings.TrimSpace(string(exit.Stderr)))

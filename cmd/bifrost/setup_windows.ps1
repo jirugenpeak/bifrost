@@ -13,6 +13,7 @@ $window.MinimizeBox = $false
 $window.AutoScaleMode = 'Dpi'
 $window.ClientSize = [Drawing.Size]::new(370, (162 + 43 * $data.Actions.Count))
 $window.Font = [Drawing.Font]::new('Segoe UI', 10)
+$window.Add_Shown({ $window.Activate() })
 
 $status = New-Object Windows.Forms.Label
 $status.Text = $data.Status
